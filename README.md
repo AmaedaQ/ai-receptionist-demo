@@ -41,3 +41,12 @@ Playwright auto-starts the dev server on port 3000.
 3. Click "Emergency tooth pain", pick Monday 9:00 AM, enter Sarah Johnson / 4255550142, confirm.
 4. Toggle Owner Dashboard — show booking + patient SMS + owner alert live.
 5. Hit "Reset Demo Data" before re-recording.
+
+## Design — 2026 UI/UX
+
+- **Design tokens:** consistent spacing / type scale and soft shadows via `tailwind.config.ts`; brand colour comes from the white-label config (`--brand` CSS variable), so re-branding keeps the whole UI in sync.
+- **Dark + light mode:** class-based dark mode with a header toggle, persisted in `localStorage`, respects `prefers-color-scheme` on first visit, and an inline script in `layout.tsx` applies the theme before first paint (no flash).
+- **Mobile-first:** hero, chat and dashboard stack on small screens; chat widget is 600px tall on mobile (720px on desktop); header wraps and contact details collapse below `md`.
+- **Micro-interactions:** message fade-in, typing indicator while the assistant replies, hover/focus states on every control, press scale on primary buttons, success toast on booking confirmation.
+- **Loading / empty / error states:** dashboard shows skeleton cards while loading, a retryable error state if the feed fails, and a clear empty state; chat shows an error message if the assistant is unreachable instead of failing silently.
+- **Accessibility:** semantic landmarks, skip-to-chat link, `role="log"` + `aria-live="polite"` chat, visible focus rings, labelled form fields, `aria-current="step"` booking progress, and `prefers-reduced-motion` disables animation.
