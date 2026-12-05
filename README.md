@@ -15,7 +15,7 @@ White-label **production-ready demo** for **All Smiles Dentistry** — re-brand 
 
 ## Tech stack
 
-Next.js 14 (App Router) · TypeScript · React 18 · Tailwind CSS · Fraunces/Inter (next/font) · Playwright (E2E tests) · Upstash Redis REST (optional) · Gemini 2.0 Flash (optional) · Twilio (optional, otherwise simulated SMS).
+Next.js 14 (App Router) · TypeScript · React 18 · Tailwind CSS · System font stacks (Georgia serif display + system sans — `next/font/google` was removed because it fails the Vercel build when Google Fonts is unreachable) · Playwright (E2E tests) · Upstash Redis REST (optional) · Gemini 2.0 Flash (optional) · Twilio (optional, otherwise simulated SMS).
 
 ## Setup — environment variables
 
