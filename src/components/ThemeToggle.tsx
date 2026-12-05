@@ -30,7 +30,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={mounted ? (theme === "dark" ? "Switch to light mode" : "Switch to dark mode") : "Toggle colour theme"}
       aria-pressed={mounted ? theme === "dark" : undefined}
-      className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-100 hover:shadow focus-visible:outline-2 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+      className="inline-flex items-center gap-2 rounded-full border border-mint-border bg-white px-3 py-2.5 text-sm font-semibold text-mint-text shadow-sm transition duration-200 hover:border-brand hover:text-brand-dark dark:border-white/15 dark:bg-[#232120] dark:text-white dark:hover:border-brand"
     >
       {mounted && theme === "dark" ? (
         <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>

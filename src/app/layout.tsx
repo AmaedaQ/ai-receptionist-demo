@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { clientConfig } from "@/config/clientConfig";
 
-export const metadata: Metadata = { title: clientConfig.businessName, description: clientConfig.tagline };
+export const metadata: Metadata = { title: "AI Receptionist — Book an appointment online", description: "Book an appointment online with the clinic's AI receptionist." };
 
 // Runs before first paint: applies the saved theme (or the OS preference)
 // so the page never flashes the wrong colour scheme.
 const themeInitScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark")}}catch(e){}`;
 
-// NOTE: fonts are system stacks (see --font-display / --font-body in
-// globals.css). next/font/google was removed: it fails the Vercel build
-// when the build sandbox cannot reach Google Fonts.
+// NOTE: fonts are embedded in globals.css as base64 data URIs (Fraunces +
+// Inter, latin subsets) — editorial type with no runtime CDN and no binary
+// files in the repo. next/font/google was removed: it fails the Vercel
+// build when the build sandbox cannot reach Google Fonts.
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
