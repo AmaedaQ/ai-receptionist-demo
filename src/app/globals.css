@@ -36,6 +36,42 @@ body {
   color: var(--text);
 }
 
+/* Hero grid: mobile order is intro → chat → services → photo → reviews →
+   how it works (the chat is the booking action, so it comes before the
+   service list on a phone). On desktop it becomes the 7:5 grid with the
+   chat spanning the full height of the left column. */
+.hero-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+@media (min-width: 1024px) {
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    grid-template-areas:
+      "intro chat"
+      "services chat"
+      "photo chat"
+      "reviews chat"
+      "how chat";
+    align-items: start;
+  }
+  .hero-intro { grid-area: intro; }
+  .hero-chat { grid-area: chat; }
+  .hero-services { grid-area: services; }
+  .hero-photo { grid-area: photo; }
+  .hero-reviews { grid-area: reviews; }
+  .hero-how { grid-area: how; }
+}
+
+/* Horizontal chip/date strips scroll without a visible scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 /* Visible keyboard focus everywhere (2026 a11y baseline). */
 :focus-visible {
   outline: 2px solid var(--brand);
