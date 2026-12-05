@@ -20,7 +20,7 @@ type Msg = { role: "user" | "bot"; text: string };
 type Step = "idle" | "service" | "slot" | "details" | "done";
 
 const EMPTY_SETTINGS: ClinicSettings = { businessName: "", tagline: "", ownerName: "", phone: "", email: "", address: "", hours: "", rating: "", reviewCount: "", ratingSource: "", services: [], availableSlots: [] };
-const CHIPS = ["Book an appointment", "What services do you offer?", "What are your hours?"];
+const CHIPS = ["Book an appointment", "Services", "Hours"];
 const STEP_LABELS = ["Service", "Slot", "Details", "Done"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -39,11 +39,29 @@ function displayName(s: ClinicSettings): string {
 }
 
 /**
- * One service card, used everywhere (hero grid, chat service picker, idle
- * quick picks). Shows only what the owner entered: name, blurb, duration
- * and price when set. No photo, no rating, no review — the owner has not
- * provided any, and the app must not invent them.
+ * Compact service row, used ONLY inside the chat (idle quick picks and
+ * the service step). No letter avatar, no BOOK pill — just the name, one
+ * muted detail line, and a chevron. Rows are small so the whole picker
+ * fits inside the chat log without inner-scroll cropping.
  */
+function ServiceRow({ service, testId, onSelect }: {
+  service: ClinicService;
+  testId?: string;
+  onSelect: (name: string) => void;
+}) {
+  const meta = [service.duration, service.price].filter(Boolean).join(" · ");
+  const detail = meta || service.blurb || service.category || "";
+  return (
+    <button type="button" data-testid={testId} onClick={() => onSelect(service.name)}
+      className="msg-in group flex w-full items-center gap-3 rounded-2xl border border-mint-border bg-white px-4 py-3 text-left shadow-sm transition duration-200 hover:border-brand hover:shadow-card dark:bg-[#232120] dark:hover:border-brand">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold leading-snug">{service.name}</span>
+        {detail && <span className="block truncate text-[13px] text-mint-muted">{detail}</span>}
+      </span>
+      <span aria-hidden="true" className="shrink-0 text-xl font-bold leading-none text-brand-dark transition duration-200 group-hover:translate-x-0.5 dark:text-orange-300">›</span>
+    </button>
+  );
+}
 function ServiceCard({ service, layout, note, testId, onSelect }: {
   service: ClinicService;
   layout: "card" | "row";
@@ -326,6 +344,16 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
     document.getElementById("chat-widget")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  // One visible Back button in the stepper — the flow is always
+  // reversible: service → idle, slot → service, details → slot,
+  // done → idle (clears the finished request view).
+  function goBack() {
+    if (step === "service") setStep("idle");
+    else if (step === "slot") { setStep("service"); setSlot(""); }
+    else if (step === "details") setStep("slot");
+    else if (step === "done") { setConfirmed(null); setStep("idle"); setService(""); setSlot(""); setName(""); setPhone(""); setError(""); }
+  }
+
   async function handleChip(chip: string) {
     userSay(chip);
     if (chip === "Book an appointment") return startBooking();
@@ -586,18 +614,21 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
       {/* Hero grid: mobile order is intro → chat → services → how it works;
           desktop is the 7:5 grid with the chat spanning the full height of
           the left column. */}
-      <div className="hero-grid mx-auto max-w-7xl px-4 py-4 sm:py-10">
+      <div className="hero-grid mx-auto max-w-7xl px-4 py-3 sm:py-10">
         <section aria-labelledby="hero-heading" className="hero-intro flex flex-col justify-center">
           <span className="self-start rounded-full bg-brand-soft px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-brand-dark dark:bg-brand/20 dark:text-orange-300">Welcome · Book online</span>
-          <h1 id="hero-heading" className="mt-3 font-display text-[26px] font-semibold leading-[1.12] tracking-tight sm:mt-5 sm:text-4xl lg:text-[44px]"><span className="sm:hidden">Request an appointment in <em className="text-brand-dark dark:text-orange-300">under a minute.</em></span><span className="hidden sm:inline">Request an appointment in <em className="text-brand-dark dark:text-orange-300">under a minute</em> — even after hours.</span></h1>
+          <h1 id="hero-heading" className="mt-3 font-display text-[24px] font-semibold leading-[1.12] tracking-tight sm:mt-5 sm:text-4xl lg:text-[44px]"><span className="sm:hidden">Request an appointment in <em className="text-brand-dark dark:text-orange-300">under a minute.</em></span><span className="hidden sm:inline">Request an appointment in <em className="text-brand-dark dark:text-orange-300">under a minute</em> — even after hours.</span></h1>
           <p className="mt-3 hidden max-w-xl text-[16px] leading-relaxed text-mint-muted sm:block">Chat with our AI receptionist and pick a time that suits you.{settings.ownerName ? ` Owned by ${settings.ownerName}.` : ""}</p>
           {rating && <p className="mt-3 hidden items-center gap-2 text-sm font-semibold sm:flex"><span aria-hidden="true" className="tracking-wide text-brand">★★★★★</span>{rating}</p>}
 
-          <div className="mt-4 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:items-center">
+          {/* Hidden on phones: the chat sits directly below and the fixed
+              bottom nav already has a Book button — showing a second big
+              CTA here pushes the chat input below the fold. */}
+          <div className="mt-4 hidden gap-3 sm:mt-6 sm:flex sm:flex-row sm:items-center">
             <button onClick={() => startBooking()} className="w-full rounded-full py-3.5 text-[15px] font-bold uppercase tracking-wide text-white shadow-card transition duration-200 hover:-translate-y-px hover:brightness-110 active:scale-[0.99] sm:w-auto sm:px-8" style={{ background: clientConfig.primaryColor }}>Schedule your visit</button>
             {settings.phone && <a href={`tel:${settings.phone.replace(/[^0-9]/g, "")}`} className="hidden items-center justify-center gap-2 rounded-full border border-mint-border bg-white px-6 py-3.5 text-[15px] font-semibold transition hover:border-brand hover:text-brand-dark dark:bg-transparent sm:inline-flex">Call {settings.phone}</a>}
           </div>
-          <p className="mt-3 text-[13px] leading-relaxed text-mint-muted"><span className="sm:hidden">The clinic calls you to confirm your time.</span><span className="hidden sm:inline">{settingsLoaded && settings.services.length === 0 ? "No services have been added yet — the clinic owner can add them from the Owner Dashboard." : "Request a time that suits you — the clinic calls you to confirm it."}</span></p>
+          <p className="mt-3 hidden text-[13px] leading-relaxed text-mint-muted sm:block"><span className="sm:hidden">The clinic calls you to confirm your time.</span><span className="hidden sm:inline">{settingsLoaded && settings.services.length === 0 ? "No services have been added yet — the clinic owner can add them from the Owner Dashboard." : "Request a time that suits you — the clinic calls you to confirm it."}</span></p>
 
           {/* Bright generic dental photography (a stock photo, not the
               clinic's own team or surgery — never presented as theirs).
@@ -635,33 +666,50 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
             scrolls to use the chat: header + chips + message log (flex-1,
             internal scroll) + input pinned at the panel bottom. Height is
             dvh-based so mobile browser chrome never crops it. */}
-        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-20rem)] min-h-[420px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[620px] lg:sticky lg:top-24 lg:h-[calc(100dvh-7.5rem)]">
-          <div className="px-5 py-4 text-white" style={{ background: `linear-gradient(135deg, ${clientConfig.primaryColor}, ${clientConfig.accentColor})` }}>
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/95 text-lg shadow-sm" style={{ color: clientConfig.primaryColor }}>🦷</span>
-              <div className="min-w-0">
-                <div className="font-display text-[17px] font-semibold leading-tight">{clinicName}</div>
-                <div className="text-[13px] leading-snug text-white/90">AI Receptionist — ask about services, hours and booking</div>
+        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-21rem)] min-h-[380px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[620px] lg:sticky lg:top-24 lg:h-[calc(100dvh-7.5rem)]">
+          {/* Compact header: clinic name, Online status + real open/closed
+              status, and a Call link that is always visible (no more
+              "Prefer to talk?" line cut off at the panel bottom). */}
+          <div className="shrink-0 px-4 py-3 text-white" style={{ background: `linear-gradient(135deg, ${clientConfig.primaryColor}, ${clientConfig.accentColor})` }}>
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/95 text-base shadow-sm" style={{ color: clientConfig.primaryColor }}>🦷</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-display text-[16px] font-semibold leading-tight">{clinicName}</div>
+                <div className="flex items-center gap-1.5 truncate text-[12px] leading-snug text-white/90">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-300 dot-live" aria-hidden="true" />
+                  <span className="truncate">{openNow ? openNow.label : "Online"}</span>
+                </div>
               </div>
-              <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-green-300 dot-live" aria-hidden="true" />Online</span>
+              {settings.phone && <a data-testid="chat-call-link" href={`tel:${settings.phone.replace(/[^0-9]/g, "")}`} className="shrink-0 rounded-full bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/25">☎ Call</a>}
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 border-b border-mint-border bg-mint-bg px-4 py-3 dark:bg-[#171715]">
-            {CHIPS.map(c => <button key={c} onClick={() => handleChip(c)} disabled={sending} className="shrink-0 rounded-full border border-brand/50 bg-white px-3.5 py-2 text-[13px] font-semibold text-brand-dark shadow-sm transition duration-200 hover:bg-brand hover:text-white disabled:opacity-50 dark:border-brand/40 dark:bg-[#232120] dark:text-orange-300">{c}</button>)}
-          </div>
-
-          {step !== "idle" && (
-            <ol aria-label="Booking progress" className="flex items-center gap-1.5 px-4 pt-3.5 text-[11px] font-bold">
-              {STEP_LABELS.map((label, i) => (
-                <li key={label} aria-current={i === currentStep ? "step" : undefined} className={`flex-1 whitespace-nowrap rounded-full py-1.5 text-center transition duration-200 ${i < currentStep ? "bg-brand-soft text-brand-dark dark:bg-brand/20 dark:text-orange-300" : i === currentStep ? "text-white shadow-sm" : "bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400"}`} style={i === currentStep ? { background: clientConfig.primaryColor } : undefined}>
-                  {i + 1}. {label}
-                </li>
-              ))}
-            </ol>
+          {/* Quick replies: ONE horizontal scrollable row, never wrapping
+              into uneven rows. Shown only before a booking starts. */}
+          {step === "idle" && !confirmed && (
+            <div className="no-scrollbar flex shrink-0 flex-nowrap gap-2 overflow-x-auto border-b border-mint-border bg-mint-bg px-4 py-2.5 dark:bg-[#171715]" role="group" aria-label="Quick replies">
+              {CHIPS.map(c => <button key={c} onClick={() => handleChip(c)} disabled={sending} className="shrink-0 whitespace-nowrap rounded-full border border-brand/50 bg-white px-3.5 py-2 text-[13px] font-semibold text-brand-dark shadow-sm transition duration-200 hover:bg-brand hover:text-white disabled:opacity-50 dark:border-brand/40 dark:bg-[#232120] dark:text-orange-300">{c}</button>)}
+            </div>
           )}
 
-          <div ref={chatLogRef} role="log" aria-live="polite" aria-label="Chat conversation" className="chat-scroll flex-1 space-y-3 overflow-y-auto bg-mint-bg p-4 dark:bg-[#171715]">
+          {/* Compact stepper: Back button + "Step N of 4" + segment bar.
+              One row, always visible during a booking, so the user can see
+              where they are and go back at any point. */}
+          {step !== "idle" && (
+            <div className="flex shrink-0 items-center gap-3 border-b border-mint-border bg-white px-4 py-2.5 dark:bg-[#232120]">
+              <button type="button" data-testid="chat-back" onClick={goBack} className="shrink-0 rounded-full border border-mint-border px-3 py-1.5 text-[13px] font-semibold text-mint-text transition hover:border-brand hover:text-brand-dark dark:text-white">← Back</button>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-bold text-mint-text dark:text-white">Step {currentStep + 1} of 4 · {STEP_LABELS[currentStep]}</div>
+                <div className="mt-1.5 flex gap-1" aria-hidden="true">
+                  {STEP_LABELS.map((label, i) => (
+                    <span key={label} className={`h-1 flex-1 rounded-full ${i <= currentStep ? "" : "bg-slate-200 dark:bg-white/15"}`} style={i <= currentStep ? { background: clientConfig.primaryColor } : undefined} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div ref={chatLogRef} role="log" aria-live="polite" aria-label="Chat conversation" className="chat-scroll min-h-0 flex-1 space-y-3 overflow-y-auto bg-mint-bg p-4 dark:bg-[#171715]">
             {messages.map((m, i) => (
               <div key={i} className={`msg-in max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "ml-auto rounded-br-md text-white shadow-sm" : "rounded-bl-md border border-mint-border bg-white shadow-sm dark:border-white/10 dark:bg-[#232120]"}`} style={m.role === "user" ? { background: clientConfig.primaryColor } : undefined}>{m.text}</div>
             ))}
@@ -675,13 +723,13 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
               </div>
             )}
 
-            {/* Idle: one-tap booking cards for the services the owner added.
-                Nothing shows here until the owner adds a service. */}
+            {/* Idle: compact service rows (not giant cards) — the whole
+                list fits in the log without cropping. */}
             {step === "idle" && !confirmed && settings.services.length > 0 && (
               <div className="space-y-2 pt-1" data-testid="idle-picks">
                 <p className="text-xs font-semibold uppercase tracking-wider text-mint-muted">Tap a service to book</p>
                 {settings.services.slice(0, 3).map(s => (
-                  <ServiceCard key={s.id} service={s} layout="row" note="" testId={`idle-service-${s.name}`} onSelect={(name) => startBooking(name)} />
+                  <ServiceRow key={s.id} service={s} testId={`idle-service-${s.name}`} onSelect={(name) => startBooking(name)} />
                 ))}
               </div>
             )}
@@ -690,7 +738,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
               <div className="space-y-2" data-testid="service-picker" role="group" aria-label="Choose a service">
                 <p className="text-[13px] text-mint-muted">Pick a service first — then choose a day and time.</p>
                 {settings.services.map(s => (
-                  <ServiceCard key={s.id} service={s} layout="row" note="" testId={`service-${s.name}`} onSelect={(name) => { setService(name); userSay(name); setStep("slot"); const picked = settings.services.find(x => x.name === name); botSay(`Perfect — ${name}${picked?.duration || picked?.price ? ` (${[picked?.duration, picked?.price].filter(Boolean).join(", ")})` : ""}. Pick a day, then a time:`); }} />
+                  <ServiceRow key={s.id} service={s} testId={`service-${s.name}`} onSelect={(name) => { setService(name); userSay(name); setStep("slot"); const picked = settings.services.find(x => x.name === name); botSay(`Perfect — ${name}${picked?.duration || picked?.price ? ` (${[picked?.duration, picked?.price].filter(Boolean).join(", ")})` : ""}. Pick a day, then a time:`); }} />
                 ))}
               </div>
             )}
@@ -781,12 +829,17 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
             <div ref={bottomRef} />
           </div>
 
-          <form onSubmit={handleSend} className="flex gap-2 border-t border-mint-border bg-white p-3 dark:bg-[#232120]">
-            <label htmlFor="chat-input" className="sr-only">Message the AI assistant</label>
-            <input id="chat-input" data-testid="chat-input" value={input} onChange={e => setInput(e.target.value)} placeholder="Type a message..." disabled={sending} className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:opacity-60 dark:border-white/15 dark:bg-[#171715]" />
-            <button data-testid="chat-send" type="submit" disabled={sending || !input.trim()} aria-label="Send message" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white shadow-sm transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-50" style={{ background: clientConfig.primaryColor }}>→</button>
-          </form>
-          {settings.phone && <p className="px-4 pb-3 text-xs text-mint-muted">Prefer to talk? Call <a href={`tel:${settings.phone.replace(/[^0-9]/g, "")}`} className="font-semibold underline">{settings.phone}</a></p>}
+          {/* Input footer — pinned at the panel bottom (shrink-0, inside
+              the fixed-height flex column, so it can never be cropped or
+              pushed below the fold). Labelled Send button, not a tiny
+              arrow. The Call link lives in the chat header. */}
+          <div className="shrink-0 border-t border-mint-border bg-white p-3 dark:bg-[#232120]">
+            <form onSubmit={handleSend} className="flex items-center gap-2">
+              <label htmlFor="chat-input" className="sr-only">Message the AI assistant</label>
+              <input id="chat-input" data-testid="chat-input" value={input} onChange={e => setInput(e.target.value)} placeholder="Type a message..." disabled={sending} className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:opacity-60 dark:border-white/15 dark:bg-[#171715]" />
+              <button data-testid="chat-send" type="submit" disabled={sending || !input.trim()} className="flex h-11 shrink-0 items-center justify-center rounded-full px-5 text-sm font-bold text-white shadow-sm transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-50" style={{ background: clientConfig.primaryColor }}>Send</button>
+            </form>
+          </div>
         </section>
 
         {/* Services — search + category chips, then the owner's service cards.

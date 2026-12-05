@@ -56,6 +56,11 @@ async function bookFlow(page: any, opts: { serviceTestId: string; slot: string; 
   await page.goto("/");
   await page.getByRole("button", { name: "Schedule your visit", exact: true }).first().click();
   await page.getByTestId(opts.serviceTestId).click();
+  // The slot step shows one day's times at a time — tap the day first
+  // (the default day is the first with a free slot, so a later day's
+  // grid is hidden until its day chip is tapped).
+  const day = opts.slot.split(" ")[0];
+  await page.getByRole("button", { name: new RegExp(`^${day},`) }).click();
   await page.getByTestId(`slot-${opts.slot}`).click();
   await page.getByTestId("booking-name").fill(opts.name);
   await page.getByTestId("booking-phone").fill(opts.phone);
@@ -65,7 +70,11 @@ async function bookFlow(page: any, opts: { serviceTestId: string; slot: string; 
 test("1. Page loads with AI Receptionist widget visible, real rating with source, no fake reviews", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("chat-widget")).toBeVisible();
-  await expect(page.getByText("AI Receptionist — ask about services, hours and booking")).toBeVisible();
+  // Compact header: clinic name + Online status + Call link (no long subtitle).
+  await expect(page.getByTestId("chat-widget")).toContainText("Online");
+  await expect(page.getByTestId("chat-call-link")).toBeVisible();
+  // Input has a labelled Send button, not a tiny arrow.
+  await expect(page.getByTestId("chat-send")).toHaveText("Send");
   // Real rating WITH its source is allowed (verified Google Maps data).
   await expect(page.getByText("4.9 · 343 reviews on Google Maps").first()).toBeVisible();
   // No invented reviews, patient counts or fake urgency anywhere.
@@ -282,22 +291,26 @@ test("12. Open-now badge reflects the real hours and the real day", async ({ pag
 });
 
 test("13. Chat is fully visible at 390px without scrolling the page", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  const chat = page.getByTestId("chat-widget");
-  await expect(chat).toBeVisible();
-  const box = await chat.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  const input = page.getByTestId("chat-input");
-  const inputBox = await input.boundingBox();
-  expect(inputBox).not.toBeNull();
-  // The chat input must be inside the viewport on load — no page scroll
-  // needed to use the chat.
-  expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(844);
-  // And the page must not scroll horizontally at 390px.
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBe(0);
+  for (const [width, height] of [[390, 844], [360, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const chat = page.getByTestId("chat-widget");
+    await expect(chat).toBeVisible();
+    const box = await chat.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    // The whole panel — including its pinned input — must end above the
+    // fixed bottom nav (60px), so the input is usable without page scroll.
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height - 60);
+    const input = page.getByTestId("chat-input");
+    const inputBox = await input.boundingBox();
+    expect(inputBox).not.toBeNull();
+    expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(height - 60);
+    expect(inputBox!.y).toBeGreaterThanOrEqual(0);
+    // And the page must not scroll horizontally at this width.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+  }
 });
 
 test("14. Chat answers a Sunday walk-in question honestly from the hours", async ({ page }) => {
@@ -305,4 +318,61 @@ test("14. Chat answers a Sunday walk-in question honestly from the hours", async
   await page.getByTestId("chat-input").fill("Do you take walk-ins on Sunday?");
   await page.getByTestId("chat-send").click();
   await expect(page.getByText(/closed on Sundays/i)).toBeVisible();
+});
+
+test("15. Stepper shows the current step and Back returns to the previous step", async ({ page }) => {
+  await page.goto("/");
+  const chat = page.getByTestId("chat-widget");
+  await chat.getByRole("button", { name: "Book an appointment", exact: true }).click();
+  await expect(page.getByTestId("service-picker")).toBeVisible();
+  await expect(chat.getByText("Step 1 of 4 · Service")).toBeVisible();
+  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  await expect(page.getByTestId("slot-picker")).toBeVisible();
+  await expect(chat.getByText("Step 2 of 4 · Slot")).toBeVisible();
+  // Back returns to the service step — nothing is lost, no page reload.
+  await page.getByTestId("chat-back").click();
+  await expect(page.getByTestId("service-picker")).toBeVisible();
+  await expect(chat.getByText("Step 1 of 4 · Service")).toBeVisible();
+});
+
+test("16. Quick replies stay on one horizontal row (no wrapping mess)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const chips = page.getByRole("group", { name: "Quick replies" });
+  await expect(chips).toBeVisible();
+  const tops = await chips.locator("button").evaluateAll(els => els.map(e => e.getBoundingClientRect().top));
+  expect(tops.length).toBe(3);
+  // All three chips share one row — same top edge within 2px.
+  for (const t of tops) expect(Math.abs(t - tops[0])).toBeLessThanOrEqual(2);
+});
+
+test("17. Service picker rows all fit inside the chat panel (no cropping)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+  const chatBox = await page.getByTestId("chat-widget").boundingBox();
+  expect(chatBox).not.toBeNull();
+  for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult"]) {
+    const row = page.getByTestId(`service-${name}`);
+    await expect(row).toBeVisible();
+    const rowBox = await row.boundingBox();
+    expect(rowBox).not.toBeNull();
+    expect(rowBox!.y).toBeGreaterThanOrEqual(chatBox!.y);
+    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(chatBox!.y + chatBox!.height);
+  }
+});
+
+test("18. Booking flow completes to a request with a reference ID from the chat", async ({ page }) => {
+  await bookFlow(page, {
+    serviceTestId: "service-Dental Implants Consult",
+    slot: "Wednesday 10:00 AM",
+    name: "Chat Redesign Tester",
+    phone: "4255550888",
+  });
+  await expect(page.getByTestId("confirmation-card")).toBeVisible();
+  await expect(page.getByTestId("confirmation-card")).toContainText("Request received");
+  const ref = await page.getByTestId("booking-reference").textContent();
+  expect(ref).toMatch(/^ASM-[A-Z0-9]{6}$/);
+  // After finishing, the stepper shows Step 4 of 4 · Done.
+  await expect(page.getByTestId("chat-widget").getByText("Step 4 of 4 · Done")).toBeVisible();
 });
