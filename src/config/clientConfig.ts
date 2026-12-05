@@ -5,9 +5,9 @@ export const clientConfig = {
   phone: "(425) 335-1111",
   address: "9623 32nd St SE B105, Lake Stevens, WA 98258",
   hours: "Mon–Thu: 8:00 AM – 5:00 PM | Fri–Sun: Closed",
-  primaryColor: "#0D9488",
-  accentColor: "#0F172A",
-  bannerNotice: "After-Hours Demo Mode: Clinic is currently closed (Fri–Sun). AI Receptionist is active 24/7.",
+  primaryColor: "#0E7C6B",
+  accentColor: "#0A5F53",
+  bannerNotice: "",
   services: [
     { name: "Routine Exam & Cleaning", duration: "45 mins", price: "$120 (or Insurance)" },
     { name: "Emergency Dental Visit", duration: "60 mins", price: "$95 Exam" },
