@@ -4,10 +4,22 @@
 
 :root {
   color-scheme: light;
-  --brand: #0d9488;
+  --brand: #0e7c6b;
+  --brand-dark: #0a5f53;
+  --brand-soft: #e6f4f1;
+  --bg: #f7faf9;
+  --surface: #ffffff;
+  --text: #12211e;
+  --muted: #5b6b67;
+  --border: #dce6e3;
 }
 .dark {
   color-scheme: dark;
+  --bg: #0c1210;
+  --surface: #141e1b;
+  --text: #f2f4f3;
+  --muted: #9aa5a1;
+  --border: rgb(255 255 255 / 0.08);
 }
 
 html {
@@ -15,9 +27,11 @@ html {
 }
 
 body {
-  font-family: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif;
+  font-family: var(--font-body), ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  background: var(--bg);
+  color: var(--text);
 }
 
 /* Visible keyboard focus everywhere (2026 a11y baseline). */

@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import { clientConfig } from "@/config/clientConfig";
+
+const display = Fraunces({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-display" });
+const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-body" });
 
 export const metadata: Metadata = { title: clientConfig.businessName, description: clientConfig.tagline };
 
@@ -10,7 +14,7 @@ const themeInitScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${body.variable}`}>
       <body className="antialiased">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {children}

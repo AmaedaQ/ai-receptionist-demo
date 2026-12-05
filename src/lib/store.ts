@@ -7,10 +7,92 @@ export type Booking = {
   createdAt: string; smsLogs: SmsLog[];
 };
 
+// ---------------------------------------------------------------------------
+// Persistence, in priority order:
+//  1. Upstash Redis (free tier) via REST — set UPSTASH_REDIS_REST_URL and
+//     UPSTASH_REDIS_REST_TOKEN. Bookings survive restarts and are shared
+//     across Vercel lambda instances. Create a free database at
+//     https://console.upstash.com and copy the REST URL + token.
+//  2. Local JSON file (data/bookings.json) — used when no Upstash env vars
+//     are set, e.g. local dev and tests.
+//  3. In-memory fallback — Vercel's serverless filesystem is read-only, so
+//     file writes fail there; bookings then live only in the lambda
+//     instance's memory (fine for a demo, not for production).
+// ---------------------------------------------------------------------------
+
 const file = path.join(process.cwd(), "data", "bookings.json");
-function ensure() { if (!fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file), { recursive: true }); if (!fs.existsSync(file)) fs.writeFileSync(file, "[]"); }
-export function readBookings(): Booking[] { ensure(); try { return JSON.parse(fs.readFileSync(file, "utf-8")); } catch { return []; } }
-export function writeBookings(b: Booking[]) { ensure(); fs.writeFileSync(file, JSON.stringify(b, null, 2)); }
+let memoryBookings: Booking[] | null = null;
+
+function upstashConfigured(): boolean {
+  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
+async function upstashFetch(pathname: string, init?: RequestInit): Promise<Response> {
+  const base = (process.env.UPSTASH_REDIS_REST_URL as string).replace(/\/$/, "");
+  const res = await fetch(`${base}${pathname}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`, ...(init?.headers || {}) },
+    signal: AbortSignal.timeout(5000),
+  });
+  return res;
+}
+
+async function readFromUpstash(): Promise<Booking[] | null> {
+  try {
+    const res = await upstashFetch("/get/bookings");
+    if (!res.ok) return null;
+    const data = (await res.json()) as { result?: string | null };
+    if (!data.result) return [];
+    const parsed = JSON.parse(data.result) as Booking[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return null;
+  }
+}
+
+async function writeToUpstash(bookings: Booking[]): Promise<boolean> {
+  try {
+    const encoded = encodeURIComponent(JSON.stringify(bookings));
+    const res = await upstashFetch(`/set/bookings/${encoded}`, { method: "POST" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function ensureFile() {
+  try {
+    if (!fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!fs.existsSync(file)) fs.writeFileSync(file, "[]");
+  } catch { /* read-only fs (e.g. Vercel) — use in-memory store */ }
+}
+
+export async function readBookings(): Promise<Booking[]> {
+  if (upstashConfigured()) {
+    const remote = await readFromUpstash();
+    if (remote !== null) { memoryBookings = remote; return remote; }
+    // Upstash unreachable — fall through to local, never fail the request.
+  }
+  if (memoryBookings !== null) return memoryBookings;
+  try {
+    ensureFile();
+    const data = JSON.parse(fs.readFileSync(file, "utf-8")) as Booking[];
+    memoryBookings = data;
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+export async function writeBookings(b: Booking[]): Promise<void> {
+  memoryBookings = b;
+  if (upstashConfigured()) {
+    const ok = await writeToUpstash(b);
+    if (ok) return; // persisted remotely; local write is best-effort only
+  }
+  try { ensureFile(); fs.writeFileSync(file, JSON.stringify(b, null, 2)); } catch { /* in-memory only */ }
+}
+
 export async function sendSms(to: string, body: string): Promise<boolean> {
   // Real Twilio path if keys exist, otherwise simulated (returns false = simulated)
   if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
@@ -20,9 +102,23 @@ export async function sendSms(to: string, body: string): Promise<boolean> {
         method: "POST",
         headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ To: to, From: process.env.TWILIO_PHONE_NUMBER, Body: body }),
+        signal: AbortSignal.timeout(10000),
       });
       return true;
     } catch { return false; }
   }
   return false;
+}
+
+// Fire-and-forget n8n webhook for booking events (SMS/email/CRM workflows
+// in n8n). Never blocks or fails the booking response.
+export function notifyN8n(event: string, booking: Booking): void {
+  const url = process.env.N8N_WEBHOOK_URL;
+  if (!url) return;
+  void fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event, booking, at: new Date().toISOString() }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => { /* webhook is best-effort */ });
 }
