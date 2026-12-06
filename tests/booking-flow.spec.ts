@@ -29,10 +29,19 @@ async function seedSettings(request: any) {
     },
   });
   expect(put.status()).toBe(200);
+  // The reset restores the verified defaults (4 real services) — remove
+  // them first so the fixture is exactly the 4 test services below.
+  // Otherwise the picker/idle list holds 8 rows and "all 4 visible"
+  // assertions measure the wrong rows.
+  for (const id of ["svc_cosmetic", "svc_emergency", "svc_pediatric", "svc_sedation"]) {
+    const del = await request.delete(`/api/settings/services?id=${id}`);
+    expect(del.status()).toBe(200);
+  }
   for (const svc of [
     { name: "Routine Exam & Cleaning", category: "Check-up", duration: "45 mins", price: "$120", blurb: "Check-up, polish & X-rays" },
     { name: "Emergency Dental Visit", category: "Urgent", duration: "60 mins", price: "$95 Exam", blurb: "Same-day pain relief" },
     { name: "Dental Implants Consult", category: "Consults", duration: "45 mins", price: "Free Consult", blurb: "X-ray review & treatment plan" },
+    { name: "Root Canal Treatment", category: "General", duration: "60 mins", price: "$180", blurb: "Save your natural tooth" },
   ]) {
     const r = await request.post("/api/settings/services", { data: svc });
     expect(r.status()).toBe(201);
@@ -196,8 +205,8 @@ test("7. Owner can add a service from the dashboard and it appears publicly", as
   await page.getByTestId("add-service").click();
   await expect(page.getByTestId("settings-service-Teeth Whitening")).toBeVisible();
   await page.goto("/");
-  await expect(page.getByTestId("service-card-Teeth Whitening")).toBeVisible();
-  await expect(page.getByTestId("service-card-Teeth Whitening")).toContainText("$150");
+  await expect(page.getByTestId("service-row-Teeth Whitening")).toBeVisible();
+  await expect(page.getByTestId("service-row-Teeth Whitening")).toContainText("$150");
 });
 
 test("8. Reset settings show the real verified clinic data, no fake reviews", async ({ page, request }) => {
@@ -209,8 +218,8 @@ test("8. Reset settings show the real verified clinic data, no fake reviews", as
   await expect(page.getByText("425-842-7127").first()).toBeVisible();
   await expect(page.getByText("4.9 · 343 reviews on Google Maps").first()).toBeVisible();
   // The four services listed on Google Maps are there; no prices invented.
-  await expect(page.getByTestId("service-card-Cosmetic dentistry")).toBeVisible();
-  await expect(page.getByTestId("service-card-Emergency services")).toBeVisible();
+  await expect(page.getByTestId("service-row-Cosmetic dentistry")).toBeVisible();
+  await expect(page.getByTestId("service-row-Emergency services")).toBeVisible();
   // No invented reviews or patient counts anywhere.
   await expect(page.getByText("Sarah J.")).toHaveCount(0);
   await expect(page.getByText("What patients say")).toHaveCount(0);
@@ -346,19 +355,20 @@ test("16. Quick replies stay on one horizontal row (no wrapping mess)", async ({
   for (const t of tops) expect(Math.abs(t - tops[0])).toBeLessThanOrEqual(2);
 });
 
-test("17. Service picker rows all fit inside the chat panel (no cropping)", async ({ page }) => {
+test("17. Service picker rows all fit inside the chat log (no cropping)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-  const chatBox = await page.getByTestId("chat-widget").boundingBox();
-  expect(chatBox).not.toBeNull();
-  for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult"]) {
+  const logBox = await page.locator('[role="log"]').boundingBox();
+  expect(logBox).not.toBeNull();
+  for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult", "Root Canal Treatment"]) {
     const row = page.getByTestId(`service-${name}`);
     await expect(row).toBeVisible();
     const rowBox = await row.boundingBox();
     expect(rowBox).not.toBeNull();
-    expect(rowBox!.y).toBeGreaterThanOrEqual(chatBox!.y);
-    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(chatBox!.y + chatBox!.height);
+    // Inside the log's visible area — not just inside the panel.
+    expect(rowBox!.y).toBeGreaterThanOrEqual(logBox!.y - 1);
+    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(logBox!.y + logBox!.height + 1);
   }
 });
 
@@ -375,4 +385,149 @@ test("18. Booking flow completes to a request with a reference ID from the chat"
   expect(ref).toMatch(/^ASM-[A-Z0-9]{6}$/);
   // After finishing, the stepper shows Step 4 of 4 · Done.
   await expect(page.getByTestId("chat-widget").getByText("Step 4 of 4 · Done")).toBeVisible();
+});
+
+// --- Chat height / clipping fix (production/receptionist-chat-height-fix):
+// the widget must fit the viewport on arrival at laptop and desktop
+// heights, with the input + Send fully visible and no page scroll. ---
+
+async function logBox(page: any) {
+  const box = await page.locator('[role="log"]').boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
+
+async function lastBotWithinLog(page: any) {
+  const log = await logBox(page);
+  const bot = page.locator('[data-msg="bot"]').last();
+  await expect(bot).toBeVisible();
+  const box = await bot.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
+}
+
+test("19. Chat widget + input + Send fit the viewport on first load (1920x827 and 1366x768)", async ({ page }) => {
+  for (const [width, height] of [[1920, 827], [1366, 768]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const widget = await page.getByTestId("chat-widget").boundingBox();
+    expect(widget).not.toBeNull();
+    expect(widget!.y).toBeGreaterThanOrEqual(0);
+    expect(widget!.y + widget!.height).toBeLessThanOrEqual(height);
+    const input = await page.getByTestId("chat-input").boundingBox();
+    expect(input).not.toBeNull();
+    expect(input!.y).toBeGreaterThanOrEqual(0);
+    expect(input!.y + input!.height).toBeLessThanOrEqual(height);
+    const send = await page.getByTestId("chat-send").boundingBox();
+    expect(send).not.toBeNull();
+    expect(send!.y + send!.height).toBeLessThanOrEqual(height);
+    // No page scroll was needed to see the input.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // Disabled Send is a solid dark orange, not pale peach.
+    const sendStyle = await page.getByTestId("chat-send").evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, opacity: cs.opacity };
+    });
+    expect(sendStyle.bg).toBe("rgb(184, 92, 20)");
+    expect(sendStyle.opacity).toBe("1");
+  }
+});
+
+test("20. All four idle service rows are visible without scrolling (1920x827 and 1366x768)", async ({ page }) => {
+  for (const [width, height] of [[1920, 827], [1366, 768]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    const log = await logBox(page);
+    for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult", "Root Canal Treatment"]) {
+      const row = page.getByTestId(`idle-service-${name}`);
+      await expect(row).toBeVisible();
+      const box = await row.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
+    }
+  }
+});
+
+test("21. Newest bot message stays fully visible after every booking step", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 827 });
+  await page.goto("/");
+  const chat = page.getByTestId("chat-widget");
+  await chat.getByRole("button", { name: "Book an appointment", exact: true }).click();
+  await lastBotWithinLog(page);
+  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  await lastBotWithinLog(page);
+  await page.getByRole("button", { name: /^Monday,/ }).click();
+  await page.getByTestId("slot-Monday 9:00 AM").click();
+  await lastBotWithinLog(page);
+  await page.getByTestId("booking-name").fill("Height Fix Tester");
+  await page.getByTestId("booking-phone").fill("4255550666");
+  await page.getByTestId("confirm-booking").click();
+  // The confirmation card starts inside the log — fully visible at its top.
+  const log = await logBox(page);
+  const card = await page.getByTestId("confirmation-card").boundingBox();
+  expect(card).not.toBeNull();
+  expect(card!.y).toBeGreaterThanOrEqual(log.y - 1);
+  expect(card!.y).toBeLessThanOrEqual(log.y + log.height);
+  // And the toast sits at the top of the screen, never over the input.
+  const toast = await page.locator(".toast-in").boundingBox();
+  expect(toast).not.toBeNull();
+  const input = await page.getByTestId("chat-input").boundingBox();
+  expect(toast!.y + toast!.height).toBeLessThanOrEqual(input!.y);
+});
+
+test("22. Date chips show real dates and closed days are explained", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 827 });
+  await page.goto("/");
+  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  const picker = page.getByTestId("slot-picker");
+  await expect(picker).toBeVisible();
+  // Real dates with month, not weekday names alone (e.g. "7 Dec").
+  await expect(picker.getByText(/Dec/).first()).toBeVisible();
+  await expect(page.getByTestId("closed-days-note")).toContainText("No appointments on Friday, Saturday, Sunday");
+});
+
+test("23. All time slots for the selected day are fully visible when the slot step opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 827 });
+  await page.goto("/");
+  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  const log = await logBox(page);
+  const slots = page.locator('[data-testid^="slot-Monday"]');
+  expect(await slots.count()).toBeGreaterThan(0);
+  for (const slot of await slots.all()) {
+    const box = await slot.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
+  }
+});
+
+test("24. Page layout: booking widget leads on the left, no horizontal overflow at any width, light + dark", async ({ page }) => {
+  // Desktop: the chat widget sits LEFT of the intro (booking leads).
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const chatBox = await page.getByTestId("chat-widget").boundingBox();
+  const headingBox = await page.getByRole("heading", { name: /Request an appointment/ }).boundingBox();
+  expect(chatBox).not.toBeNull();
+  expect(headingBox).not.toBeNull();
+  expect(chatBox!.x + chatBox!.width).toBeLessThanOrEqual(headingBox!.x);
+  // Services live in the right rail next to the chat, not below the fold.
+  await expect(page.getByTestId("service-row-Routine Exam & Cleaning")).toBeVisible();
+  // No horizontal overflow anywhere, light and dark.
+  for (const width of [360, 390, 768, 1024, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html.dark")).toHaveCount(1);
+  const darkOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(darkOverflow).toBe(0);
+  await expect(page.getByTestId("chat-widget")).toBeVisible();
 });
