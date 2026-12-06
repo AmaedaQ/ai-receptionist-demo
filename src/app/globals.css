@@ -86,10 +86,13 @@ body {
   .hero-bring { grid-area: bring; }
 }
 
-/* Horizontal chip/date strips scroll without a visible scrollbar. */
+/* Horizontal chip/date strips scroll without a visible scrollbar.
+   Scroll is contained here too, so a wheel over a strip never moves
+   the page. */
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
+  overscroll-behavior: contain;
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -153,10 +156,12 @@ body {
   left: 0;
 }
 
-/* Slim chat scrollbar. */
+/* Slim chat scrollbar. Scroll is contained here: wheeling inside the
+   chat log must never scroll the page (no scroll chaining). */
 .chat-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgb(148 163 184 / 0.6) transparent;
+  overscroll-behavior: contain;
 }
 .chat-scroll::-webkit-scrollbar { width: 6px; }
 .chat-scroll::-webkit-scrollbar-thumb {
