@@ -1,15 +1,65 @@
-# AI Receptionist & After-Hours Booking — All Smiles Dentistry
+# AI Receptionist & After-Hours Booking
 
-White-label **production-ready demo** for **All Smiles Dentistry** — re-brand in 30 seconds via `src/config/clientConfig.ts`. This is a working product demo built to show what an AI receptionist could do for a small clinic; it is **not** a live product used by the clinic and no real patients or bookings are involved.
+A working AI receptionist for a clinic: patients chat and book appointments
+online, the owner sees every booking in a protected dashboard.
 
 **Live:** https://ai-receptionist-demo-amaedas-projects.vercel.app/
 
-## What makes this production-level
+## Real data — verified, nothing invented
 
-- **Simple by design:** one thing per screen, 3 taps to book (service → slot → done), big clear buttons, plain words. Nobody should have to think to use it.
-- **Owner dashboard behind sign-in:** visitors can chat and book; only the signed-in owner can see bookings, SMS logs, or reset data. Unauthenticated requests to the bookings list return 401.
-- **Real persistence:** Upstash Redis free tier when configured (bookings survive restarts and are shared across Vercel instances); local JSON file / in-memory fallback when not.
-- **Agentic AI:** Google Gemini free tier (Google AI Studio key) — the agent understands booking intent and asks one clarifying question at a time. Falls back to OpenAI, then to deterministic mock replies. The chat never breaks if no key is set.
+The defaults are the **verified facts about All Smiles Dentistry**
+(checked 5 Dec 2026 on Google Maps and on the clinic's own website
+dentistrylakestevens.com):
+
+- **Address:** 9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA
+- **Phone:** 425-842-7127 (the clinic's own website — Google Maps shows a
+  different number, +1 425-400-2789; the conflict is unresolved, so only
+  the website number is shown) · **Email:** info@dentistrylakestevens.com
+- **Hours:** Mon–Thu 8 AM–5 PM, Fri–Sun Closed — the header badge is
+  computed from these hours and the real clock, so it never says "Open
+  now" on a closed day.
+- **Rating:** 4.9 stars, 343 reviews — shown only with its source,
+  "Google Maps". No invented reviews anywhere.
+- **Services:** the four offerings listed on Google Maps (Cosmetic
+  dentistry, Emergency services, Pediatric care, Sedation dentistry) —
+  names only; no prices or durations were published anywhere, so none
+  are set. The owner can add prices/durations in the dashboard.
+- **Theme:** warm mint + orange, matched to the clinic's own site —
+  white base, pale mint #DFF2E9, warm orange #E67E22 CTAs, charcoal
+  #262626 footer. The hero photo is generic bright dental photography,
+  never presented as the clinic's own team or surgery.
+
+Everything is owner-editable in the Owner Dashboard (Clinic settings).
+No prices, reviews, ratings, staff names or photos are invented.
+
+## Booking model — requests, not confirmed appointments
+
+The clinic has **no online self-scheduling** — its website only takes
+callback requests and the office calls back. This app fills that gap
+honestly: a patient picks a service + a **preferred** time, and the
+result is a **booking request** ("Request received — the clinic will
+call you to confirm your time"), never a confirmed appointment. Each
+request has a reference ID (e.g. `ASM-K7Q2X9`); the patient finds it
+again with "Find my booking" — the lookup shows service, slot and
+status only, never a name or phone. The owner confirms / declines /
+suggests another time in the dashboard after calling the patient.
+Bookings are private: the public page never shows a booking's name or
+phone, and rescheduling/cancelling needs the reference + the secret
+cancel token (or the owner dashboard).
+
+Bookings made here are real records in the app's booking list (create,
+list, confirm/decline, cancel, double-request protection). SMS alerts
+are labelled "Simulated" unless Twilio is configured — no real text is
+sent otherwise, and the app never claims one was sent.
+
+## What it does
+
+- **Simple by design:** one thing per screen, 3 taps to request (service → preferred time → done), big clear buttons, plain words.
+- **Two pages:** `/` home (hero + chat + services) and `/owner` dashboard — the dashboard is its own route, never buried below the fold. The chat is a fixed-height flex column (dvh-based, internal scroll only) that is never cropped.
+- **Owner dashboard behind sign-in:** visitors can chat and send booking requests; only the signed-in owner can see bookings, confirm/decline requests, change clinic settings, add/remove services and slots, or clear bookings. Unauthenticated requests to bookings and settings writes return 401.
+- **Owner-editable clinic settings:** clinic name, tagline, owner name, phone, address, opening hours; services (name, category, duration, price, description — only the name is required, the rest show only when set); available slots (e.g. "Monday 9:00 AM"). API: `GET /api/settings`, `PUT /api/settings`, `POST/DELETE /api/settings/services`, `POST/DELETE /api/settings/slots`, `DELETE /api/settings` (reset to empty).
+- **Real persistence:** Upstash Redis free tier when configured (bookings and settings survive restarts and are shared across Vercel instances); local JSON files / in-memory fallback when not.
+- **Agentic AI:** Google Gemini free tier (Google AI Studio key) — the agent only gets facts the owner entered and is told to say it does not know a fact rather than invent one. Falls back to OpenAI, then to honest deterministic replies. The chat never breaks if no key is set.
 - **n8n-ready:** every booking POSTs a `booking.created` event to `N8N_WEBHOOK_URL` when set, for SMS/email/CRM workflows. Fire-and-forget — it never blocks the booking.
 - **Security:** scrypt-hashed owner password (env only), HMAC-signed httpOnly session cookie (12h), rate limiting on chat / booking / login, input validation on every API input, security headers (`X-Frame-Options`, `nosniff`, referrer + permissions policy).
 
@@ -26,11 +76,11 @@ Copy `.env.example` to `.env.local` (local) or set them in Vercel → Project �
 | `OWNER_EMAIL` | Yes, for dashboard | Owner sign-in email |
 | `OWNER_PASSWORD_HASH` | Yes, for dashboard | scrypt hash from `node scripts/hash-password.mjs` — format `scrypt$<salt>$<hash>` |
 | `OWNER_SESSION_SECRET` | Recommended | Long random string signing session cookies |
-| `GEMINI_API_KEY` | No | Free Google AI Studio key for the agentic AI path; without it the mock replies are used |
+| `GEMINI_API_KEY` | No | Free Google AI Studio key for the agentic AI path; without it the honest fallback replies are used |
 | `OPENAI_API_KEY` | No | Fallback AI if Gemini is unset |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | No | Free Upstash Redis database — bookings persist across restarts/instances; without them the JSON file / memory fallback is used |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | No | Free Upstash Redis database — bookings and settings persist across restarts/instances; without them the JSON file / memory fallback is used |
 | `N8N_WEBHOOK_URL` | No | n8n webhook receiving `booking.created` events |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_PHONE_NUMBER` | No | Real SMS; otherwise simulated SMS logs in the dashboard |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_PHONE_NUMBER` | No | Real SMS; otherwise SMS logs in the dashboard are labelled Simulated |
 | `RESEND_API_KEY` | No | Reserved for email (not wired yet) |
 
 Generate the owner password hash:
@@ -41,6 +91,13 @@ node scripts/hash-password.mjs
 ```
 
 Reset a forgotten owner password: generate a new hash the same way and replace `OWNER_PASSWORD_HASH` in Vercel (then redeploy or wait for the next deploy — env changes apply on deploy).
+
+## First run (owner)
+
+1. Sign in to the Owner Dashboard at `/owner` (header "Owner" link).
+2. In **Clinic settings**, check the clinic name, phone, address and hours — the verified defaults are already there; change anything that is wrong.
+3. Add services (name required; duration and price optional) and available slots (e.g. "Monday 9:00 AM").
+4. The public page updates immediately — patients can now book.
 
 ## Run Locally
 ```bash
@@ -56,31 +113,28 @@ npm install
 npx playwright install chromium
 npm run test:e2e
 ```
-Playwright auto-starts the dev server on port 3000 with test-only owner credentials (`owner@allsmiles.test` / `owner-test-pass`, hash in `playwright.config.ts` — test-only, never a real credential). 6 tests: page load, hours answer, full booking + dashboard SMS, double-booking guard, reset, and unauthenticated-access rejection (401).
+Playwright auto-starts the dev server on port 3000 with test-only owner credentials (`owner@allsmiles.test` / `owner-test-pass`, hash in `playwright.config.ts` — test-only, never a real credential). 9 tests: page load with no fake ratings, hours answer, full booking + dashboard SMS, double-booking guard, clear bookings, unauthenticated-access rejection (401, including settings writes), owner adding a service from the dashboard, honest empty state with no settings, and chat not inventing hours when none are set. Tests seed their own test-only clinic data through the owner settings API; the app itself ships empty.
 
-## Demo Script (60s)
-1. Show the trust pill + hero, tap a service card.
-2. Ask "What are your hours?" in chat.
-3. Click "Emergency tooth pain", pick Monday 9:00 AM, enter Sarah Johnson / 4255550142, confirm.
-4. Sign in to the Owner Dashboard (owner email + password) — show booking + patient SMS + owner alert live.
-5. Hit "Reset Demo Data" before re-recording.
+## Design
 
-## Design — 2026 UI/UX (production rebuild)
-
-- **Identity:** calm clinical — deep teal `#0E7C6B`, mint-grey `#F7FAF9`, Fraunces display + Inter body, real surgery photo in the hero.
-- **Layout:** utility bar (open hours + phone) → sticky glass header → 7:5 hero + elevated chat → "How it works" (3 steps) → full-width Owner Dashboard (KPI cards + booking rows) → footer. No black demo banner, no 3-column split, no developer controls in the header.
-- **Booking:** 4 micro-steps (Service → Slot → Details → Done) with a "Next available" shortcut; slot chips, name + phone only, confirmation card with "Book another".
+- **Identity:** calm clinical — deep teal `#0E7C6B`, mint-grey `#F7FAF9`, Georgia serif display + system sans.
+- **Layout:** utility bar (hours + phone, only when set) → sticky glass header → 7:5 hero + elevated chat → services → "How it works" (3 steps) → full-width Owner Dashboard (KPI cards + clinic settings + booking rows) → footer. No demo banner, no 3-column split.
+- **Booking:** 4 micro-steps (Service → Slot → Details → Done) with a "Next available" shortcut; slot chips, name + phone only, confirmation card with "Add to calendar".
 - **Dark + light mode:** class-based, header toggle, persisted in `localStorage`, respects `prefers-color-scheme`, no flash on load.
 - **Mobile-first:** single column, chat 600px tall, slot chips ≥44px, sticky Book CTA.
 - **Micro-interactions:** message fade-in, typing indicator, hover/focus states, press scale, success toast (4.5s auto-dismiss).
-- **Loading / empty / error states:** dashboard skeleton, retryable error, clear empty state; chat error message if the assistant is unreachable.
+- **Loading / empty / error states:** dashboard skeleton, retryable error, clear empty states (no services, no slots, no bookings); chat error message if the assistant is unreachable.
 - **Accessibility:** semantic landmarks, skip-to-chat link, `role="log"` + `aria-live="polite"` chat, visible focus rings, labelled fields, `aria-current="step"` progress, `prefers-reduced-motion` disables animation.
 
 ## Folder Structure
 ```
-src/config/clientConfig.ts   # single white-label config
-src/app/page.tsx             # hero + chat widget + owner dashboard (sign-in gated)
-src/app/api/chat/route.ts    # POST /api/chat (Gemini → OpenAI → mock fallback), rate-limited
+src/config/clientConfig.ts   # brand colours only — no clinic facts live here
+src/lib/settings.ts          # clinic settings type + defaults (empty) + persistence
+src/app/page.tsx             # hero + chat widget + services + owner dashboard (sign-in gated)
+src/app/api/settings/route.ts            # GET public settings / PUT + DELETE (owner)
+src/app/api/settings/services/route.ts   # POST + DELETE services (owner)
+src/app/api/settings/slots/route.ts      # POST + DELETE slots (owner)
+src/app/api/chat/route.ts    # POST /api/chat (Gemini → OpenAI → honest fallback), rate-limited
 src/app/api/bookings/route.ts# GET/POST/DELETE /api/bookings (GET/DELETE owner-only), double-booking guard, n8n webhook
 src/app/api/bookings/slots/route.ts # GET public taken-slot labels only (no patient data)
 src/app/api/auth/login|logout|session/route.ts # owner sign-in (scrypt + HMAC cookie)
@@ -89,5 +143,5 @@ src/lib/rateLimit.ts         # in-memory fixed-window limiter
 src/lib/store.ts             # Upstash Redis → JSON file → memory persistence + Twilio + n8n notify
 scripts/hash-password.mjs    # generate OWNER_PASSWORD_HASH
 scripts/screenshot.mjs       # desktop/mobile screenshots
-tests/booking-flow.spec.ts   # Playwright E2E (6 tests)
+tests/booking-flow.spec.ts   # Playwright E2E (9 tests)
 ```
