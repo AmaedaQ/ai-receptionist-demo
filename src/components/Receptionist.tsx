@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { clientConfig } from "@/config/clientConfig";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -55,7 +55,7 @@ function ServiceRow({ service, testId, compact, inlineDetail, onSelect }: {
   const detail = meta || service.blurb || service.category || "";
   return (
     <button type="button" data-testid={testId} onClick={() => onSelect(service.name)}
-      className="msg-in group flex w-full items-center gap-3 rounded-2xl border border-mint-border bg-white px-4 py-2 text-left shadow-sm transition duration-200 hover:border-brand hover:shadow-card dark:bg-[#232120] dark:hover:border-brand">
+      className="group flex w-full items-center gap-3 rounded-2xl border border-mint-border bg-white px-4 py-2 text-left shadow-sm transition duration-200 hover:border-brand hover:shadow-card dark:bg-[#232120] dark:hover:border-brand">
       <span className="min-w-0 flex-1">
         {inlineDetail ? (
           <span className="block truncate text-[15px] leading-snug"><span className="font-semibold">{service.name}</span>{detail && <span className="font-normal text-mint-muted"> · {detail}</span>}</span>
@@ -186,7 +186,16 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
   // scrolling only to the message clips its last row (e.g. the 4:00 PM
   // slot) — so take the further of the two targets, which guarantees the
   // whole slot grid is visible without the user scrolling inside the log.
-  useEffect(() => {
+  //
+  // This MUST be useLayoutEffect, not useEffect: the log's scroll
+  // position has to be settled BEFORE the browser paints. With useEffect
+  // the new rows paint first in a transient position and only then does
+  // the log scroll — in that window the browser's click-time
+  // scroll-into-view can see a row below the fold and scroll the whole
+  // page to reveal it (flaky scrollY jumps). Settling synchronously
+  // before paint means the rows are already in their final position
+  // whenever anything interacts with them.
+  useLayoutEffect(() => {
     const el = chatLogRef.current;
     if (!el) return;
     if (messages.length <= 1 && step === "idle" && !confirmed) return;
@@ -329,7 +338,17 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
     }
     if (presetService) { setService(presetService); setStep("slot"); botSay(`Got it — ${presetService}. Please pick a preferred day and time — the clinic will call you to confirm it:`); }
     else { setStep("service"); botSay("Great, let's book you in. Which service do you need?"); }
-    document.getElementById("chat-widget")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    // Only scroll the page if the widget is actually outside the viewport.
+    // When it is already fully in view (the normal desktop case), a
+    // scrollIntoView here would move the page for no reason — tapping
+    // "Book an appointment" must never scroll the page.
+    const widget = document.getElementById("chat-widget");
+    if (widget) {
+      const r = widget.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) {
+        widget.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
   }
 
   // One visible Back button in the stepper — the flow is always
