@@ -54,9 +54,12 @@ body {
 }
 
 /* Hero grid: mobile order is intro → chat → services → how it works
-   (the chat is the booking action, so it comes before the service list
-   on a phone). On desktop it becomes the 7:5 grid with the chat spanning
-   the full height of the left column. */
+   (the chat is the booking action, so it comes right after the intro
+   on a phone). On desktop the booking widget moves to the LEFT column
+   (7fr, sticky) and the intro + services + steps sit in the right
+   column (5fr) — the booking action leads, the clinic info supports it.
+   The chat starts at the top of the grid either way, so its dvh-based
+   height always fits the viewport on arrival. */
 .hero-grid {
   display: flex;
   flex-direction: column;
@@ -67,16 +70,20 @@ body {
     display: grid;
     grid-template-columns: 7fr 5fr;
     grid-template-areas:
-      "intro chat"
-      "services chat"
-      "how chat";
+      "chat intro"
+      "chat booking"
+      "chat services"
+      "chat how"
+      "chat bring";
     align-items: start;
     gap: 2.5rem;
   }
   .hero-intro { grid-area: intro; }
+  .hero-booking { grid-area: booking; }
   .hero-chat { grid-area: chat; }
   .hero-services { grid-area: services; }
   .hero-how { grid-area: how; }
+  .hero-bring { grid-area: bring; }
 }
 
 /* Horizontal chip/date strips scroll without a visible scrollbar. */
