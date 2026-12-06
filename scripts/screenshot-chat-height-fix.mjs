@@ -56,12 +56,18 @@ await assertReal(desktop);
 await desktop.screenshot({ path: `${out}/receptionist-chat-height-desktop-1920-slot.png` });
 await desktop.close();
 
-// Laptop 1366x768 idle.
+// Laptop 1366x768 idle + slot step (all 7 slots must be fully visible).
 const laptop = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 await laptop.goto(base, { waitUntil: "networkidle" });
 await laptop.waitForTimeout(1500);
 await assertReal(laptop);
 await laptop.screenshot({ path: `${out}/receptionist-chat-height-laptop-1366.png` });
+await laptop.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+await laptop.waitForTimeout(600);
+await laptop.getByTestId("service-Cosmetic dentistry").click();
+await laptop.waitForTimeout(800);
+await assertReal(laptop);
+await laptop.screenshot({ path: `${out}/receptionist-chat-height-laptop-1366-slot.png` });
 await laptop.close();
 
 // Mobile 390x844 idle + booking flow.

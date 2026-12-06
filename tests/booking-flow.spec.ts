@@ -490,19 +490,60 @@ test("22. Date chips show real dates and closed days are explained", async ({ pa
 });
 
 test("23. All time slots for the selected day are fully visible when the slot step opens", async ({ page }) => {
+  // At both desktop sizes, all slots must be fully inside the visible log
+  // on arrival at the slot step — no inner scrolling by the user — and the
+  // input + Send must stay fully visible in the viewport.
+  for (const [width, height] of [[1920, 827], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+    await page.getByTestId("service-Routine Exam & Cleaning").click();
+    const log = await logBox(page);
+    const slots = page.locator('[data-testid^="slot-Monday"]');
+    expect(await slots.count()).toBeGreaterThan(0);
+    for (const slot of await slots.all()) {
+      const box = await slot.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
+    }
+    const input = await page.getByTestId("chat-input").boundingBox();
+    expect(input).not.toBeNull();
+    expect(input!.y + input!.height).toBeLessThanOrEqual(height + 1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});
+
+test("25. Scrolling inside the chat log never scrolls the page", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 827 });
   await page.goto("/");
   await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
   await page.getByTestId("service-Routine Exam & Cleaning").click();
   const log = await logBox(page);
-  const slots = page.locator('[data-testid^="slot-Monday"]');
-  expect(await slots.count()).toBeGreaterThan(0);
-  for (const slot of await slots.all()) {
-    const box = await slot.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
-  }
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Wheel hard inside the log: the log may scroll, the page must not move.
+  await page.mouse.move(log.x + log.width / 2, log.y + log.height / 2);
+  await page.mouse.wheel(0, 1500);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("26. A closed day (Friday) never appears in the date strip and cannot be booked", async ({ page, request }) => {
+  // The owner adds a Friday slot by mistake — the picker must still hide it.
+  const add = await request.post("/api/settings/slots", { data: { slot: "Friday 10:00 AM" } });
+  expect(add.status()).toBe(201);
+  await page.setViewportSize({ width: 1920, height: 827 });
+  await page.goto("/");
+  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
+  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  const picker = page.getByTestId("slot-picker");
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("button", { name: /^Friday,/ })).toHaveCount(0);
+  await expect(page.getByTestId("slot-Friday 10:00 AM")).toHaveCount(0);
+  await expect(page.getByTestId("closed-days-note")).toContainText("Friday");
+  // And the API refuses it outright.
+  const res = await request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Friday 10:00 AM", name: "Friday Patient", phone: "4255550444" } });
+  expect(res.status()).toBe(400);
 });
 
 test("24. Page layout: booking widget leads on the left, no horizontal overflow at any width, light + dark", async ({ page }) => {

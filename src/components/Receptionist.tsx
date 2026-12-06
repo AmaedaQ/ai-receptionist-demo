@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { clientConfig } from "@/config/clientConfig";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { ClinicService, ClinicSettings } from "@/lib/settings";
-import { openStatus } from "@/lib/hours";
+import { isDayOpen, openStatus, parseHours } from "@/lib/hours";
 
 // Rating is shown only as a sourced fact: "4.9 · 343 reviews on Google Maps".
 // (Kept client-side: src/lib/settings.ts imports the server store.)
@@ -178,11 +178,14 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
   // Scroll only inside the chat log — never move the whole page.
   // Scroll to the NEWEST bot message so it is fully visible (top of the
   // log), not to the very bottom: the picker that follows it (services,
-  // day strip, time chips) is compact enough to fit below it. Scrolling
-  // to the bottom instead clips the newest message at the top whenever
-  // the picker is taller than the log. selectedDay is a dep because the
-  // slot grid only renders once a day is picked — scrolling before that
-  // measures a too-short log and leaves scrollTop at 0.
+  // day strip, time chips) is compact enough to fit below it. selectedDay
+  // is a dep because the slot grid only renders once a day is picked —
+  // scrolling before that measures a too-short log and leaves scrollTop
+  // at 0. One exception: never leave the END of the log below the fold.
+  // If the picker after the newest message is taller than the log,
+  // scrolling only to the message clips its last row (e.g. the 4:00 PM
+  // slot) — so take the further of the two targets, which guarantees the
+  // whole slot grid is visible without the user scrolling inside the log.
   useEffect(() => {
     const el = chatLogRef.current;
     if (!el) return;
@@ -196,7 +199,8 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
         // log, so it can land a few px off and clip the message at the
         // log's top edge. Measure against the log's own visible rect.
         const top = lastBot.getBoundingClientRect().top - el.getBoundingClientRect().top;
-        el.scrollTop = Math.max(0, el.scrollTop + top - 12);
+        const toBot = Math.max(0, el.scrollTop + top - 12);
+        el.scrollTop = Math.max(toBot, el.scrollHeight - el.clientHeight);
         return;
       }
     }
@@ -466,12 +470,19 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
   const pendingCount = bookings.filter(b => (b.status || "pending") === "pending").length;
 
   // --- Calendar: group the owner's slots by weekday, each with its next
-  // real calendar date, so the slot step is a date strip + time chips. ---
+  // real calendar date, so the slot step is a date strip + time chips.
+  // A day the clinic is CLOSED never gets a chip — even if a slot for
+  // that day somehow sits in the owner's slot list, the picker must not
+  // offer it (the booking API refuses it too). If the hours text cannot
+  // be parsed, fall back to showing every day that has slots — never
+  // guess which days are closed. ---
   const slotDays = useMemo(() => {
     const groups: { day: string; date: Date; slots: string[] }[] = [];
     const now = new Date();
+    const hours = parseHours(settings.hours);
     for (const s of settings.availableSlots) {
       const { day } = slotParts(s);
+      if (hours && !isDayOpen(hours, WEEKDAYS.indexOf(day))) continue;
       let g = groups.find(x => x.day === day);
       if (!g) {
         const diff = (WEEKDAYS.indexOf(day) - now.getDay() + 7) % 7;
@@ -483,7 +494,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
       g.slots.push(s);
     }
     return groups;
-  }, [settings.availableSlots]);
+  }, [settings.availableSlots, settings.hours]);
 
   // Default (and re-pick) the selected day: first day with a free slot.
   useEffect(() => {
@@ -620,7 +631,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
             scrolls to use the chat: header + chips + message log (flex-1,
             internal scroll) + input pinned at the panel bottom. Height is
             dvh-based so mobile browser chrome never crops it. */}
-        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-19rem)] min-h-[380px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[min(620px,calc(100dvh-10rem))] lg:sticky lg:top-24 lg:h-[calc(100dvh-10.75rem)]">
+        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-19rem)] min-h-[380px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[min(620px,calc(100dvh-10rem))] lg:sticky lg:top-24 lg:h-[calc(100dvh-9.5rem)]">
           {/* Compact header: clinic name, Online status + real open/closed
               status, and a Call link that is always visible (no more
               "Prefer to talk?" line cut off at the panel bottom). */}
@@ -698,7 +709,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
             )}
 
             {step === "slot" && (
-              <div className="space-y-3" data-testid="slot-picker" role="group" aria-label="Choose a day and time">
+              <div className="space-y-2" data-testid="slot-picker" role="group" aria-label="Choose a day and time">
                 {slotDays.length === 0 ? (
                   <p className="text-[13px] text-mint-muted">No appointment times have been added yet — the clinic owner can add times from the Owner Dashboard.</p>
                 ) : (
@@ -712,7 +723,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
                           <button key={g.day} type="button" disabled={free === 0} aria-pressed={selected}
                             aria-label={`${g.day}, ${g.date.toLocaleDateString("en-US", { month: "long", day: "numeric" })}${free === 0 ? ", fully booked" : `, ${free} slot${free === 1 ? "" : "s"} free`}`}
                             onClick={() => setSelectedDay(g.day)}
-                            className={`flex w-[76px] shrink-0 flex-col items-center rounded-2xl border py-2.5 transition duration-200 ${selected ? "border-transparent text-white shadow-sm" : "border-mint-border bg-white text-mint-text hover:border-brand dark:border-white/10 dark:bg-[#232120]"} disabled:opacity-40 disabled:hover:border-mint-border`}
+                            className={`flex w-[76px] shrink-0 flex-col items-center rounded-2xl border py-2 transition duration-200 ${selected ? "border-transparent text-white shadow-sm" : "border-mint-border bg-white text-mint-text hover:border-brand dark:border-white/10 dark:bg-[#232120]"} disabled:opacity-40 disabled:hover:border-mint-border`}
                             style={selected ? { background: clientConfig.primaryColor } : undefined}>
                             <span className="text-[11px] font-bold uppercase tracking-wide">{WEEKDAY_SHORT[g.date.getDay()]}</span>
                             <span className="font-display text-[17px] font-semibold leading-tight">{g.date.getDate()} {g.date.toLocaleDateString("en-US", { month: "short" })}</span>
@@ -736,7 +747,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
                             <button key={s} type="button" disabled={taken} data-testid={`slot-${s}`}
                               aria-label={`${s}${taken ? ", already booked" : ", available"}`}
                               onClick={() => { setSlot(s); userSay(s); setStep("details"); botSay(`Great choice — ${s}. Please enter your full name and mobile phone to confirm.`); }}
-                              className="min-h-[44px] rounded-full border border-mint-border bg-white px-3 py-2.5 text-sm font-semibold shadow-sm transition duration-200 hover:border-brand hover:text-brand-dark disabled:line-through disabled:opacity-40 disabled:hover:border-mint-border disabled:hover:text-mint-text dark:border-white/10 dark:bg-[#232120]">
+                              className="min-h-[40px] rounded-full border border-mint-border bg-white px-3 py-2 text-sm font-semibold shadow-sm transition duration-200 hover:border-brand hover:text-brand-dark disabled:line-through disabled:opacity-40 disabled:hover:border-mint-border disabled:hover:text-mint-text dark:border-white/10 dark:bg-[#232120]">
                               {time}{taken ? " · Requested" : ""}
                             </button>
                           );
