@@ -5,6 +5,16 @@ export type SmsLog = { to: string; recipient: string; body: string; at: string; 
 export type Booking = {
   id: string; service: string; slot: string; name: string; phone: string;
   createdAt: string; smsLogs: SmsLog[];
+  // Public reference the patient keeps (e.g. "ASM-K7Q2X9") and a secret
+  // cancel token. The reference alone reveals NOTHING (lookup returns only
+  // service/slot/status); cancelling needs the token, which only the
+  // patient who booked (and the owner) has.
+  reference: string; cancelToken: string;
+  // The clinic does NOT confirm times itself — it takes callback requests
+  // and the office calls back to schedule. Every booking starts as a
+  // PENDING request; the owner confirms/declines it in the dashboard.
+  status: "pending" | "confirmed" | "declined";
+  proposedSlot?: string; // owner-suggested alternative time, if any
 };
 
 // ---------------------------------------------------------------------------
@@ -92,6 +102,52 @@ export async function writeBookings(b: Booking[]): Promise<void> {
   }
   try { ensureFile(); fs.writeFileSync(file, JSON.stringify(b, null, 2)); } catch { /* in-memory only */ }
 }
+
+// --- Generic key/value store (same persistence ladder as bookings) --------
+// Used for clinic settings: Upstash key -> JSON file data/<key>.json -> memory.
+// Nothing here invents values; callers pass explicit defaults.
+const memoryValues = new Map<string, unknown>();
+
+async function readValue<T>(key: string): Promise<T | null> {
+  if (upstashConfigured()) {
+    try {
+      const res = await upstashFetch(`/get/${key}`);
+      if (res.ok) {
+        const data = (await res.json()) as { result?: string | null };
+        if (data.result) return JSON.parse(data.result) as T;
+        return null;
+      }
+    } catch { /* fall through to local */ }
+  }
+  if (memoryValues.has(key)) return memoryValues.get(key) as T;
+  try {
+    const f = path.join(process.cwd(), "data", `${key}.json`);
+    if (fs.existsSync(f)) {
+      const parsed = JSON.parse(fs.readFileSync(f, "utf-8")) as T;
+      memoryValues.set(key, parsed);
+      return parsed;
+    }
+  } catch { /* fall through */ }
+  return null;
+}
+
+async function writeValue<T>(key: string, value: T): Promise<void> {
+  memoryValues.set(key, value);
+  if (upstashConfigured()) {
+    try {
+      const encoded = encodeURIComponent(JSON.stringify(value));
+      const res = await upstashFetch(`/set/${key}/${encoded}`, { method: "POST" });
+      if (res.ok) return;
+    } catch { /* fall through to local */ }
+  }
+  try {
+    const f = path.join(process.cwd(), "data", `${key}.json`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(value, null, 2));
+  } catch { /* in-memory only */ }
+}
+
+export { readValue, writeValue };
 
 export async function sendSms(to: string, body: string): Promise<boolean> {
   // Real Twilio path if keys exist, otherwise simulated (returns false = simulated)

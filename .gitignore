@@ -20,8 +20,9 @@ yarn-error.log*
 # vercel
 .vercel
 
-# runtime demo data (created automatically on first booking)
+# runtime data (created automatically — bookings and owner-entered settings)
 data/bookings.json
+data/settings.json
 
 # typescript
 *.tsbuildinfo
