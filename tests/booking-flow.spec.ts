@@ -382,10 +382,11 @@ test("21. A patient can cancel their own request, and the tooth comes back", asy
 });
 
 test("22. The patient sees the clinic's answer without reloading", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
   await bookFlow(page, { serviceTestId: "service-Root Canal Treatment", slot: "Wednesday 11:00 AM", name: "Live Tester", phone: "4255550890" });
   await page.getByTestId("confirmation-card").waitFor();
   const reference = await page.getByTestId("booking-reference").innerText();
   await request.post("/api/bookings/status", { data: { reference, status: "confirmed" } });
   await page.evaluate(() => window.dispatchEvent(new Event("requests-changed")));
-  await expect(page.getByRole("heading", { name: "You're booked" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You're booked" })).toBeInViewport();
 });

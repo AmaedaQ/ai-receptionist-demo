@@ -27,6 +27,9 @@ export default function SmileBooking({ settings: s }: { settings: ClinicSettings
   const [justSent, setJustSent] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const face = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLElement>(null);
+  // On a phone the answer replaces a long form, so bring it into view.
+  useEffect(() => { if (mine && justSent) card.current?.scrollIntoView({ block: "nearest" }); }, [justSent, mine?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadTaken = useCallback(async () => {
     try { setTaken((await (await fetch("/api/bookings/slots")).json()).taken || []); }
@@ -142,7 +145,7 @@ export default function SmileBooking({ settings: s }: { settings: ClinicSettings
             </div>
 
             {mine ? (
-              <section role="status" data-testid={justSent ? "confirmation-card" : "my-booking-card"} className="rounded-[28px] bg-white p-6 sm:p-8">
+              <section ref={card} role="status" data-testid={justSent ? "confirmation-card" : "my-booking-card"} className="rounded-[28px] bg-white p-6 sm:p-8">
                 <h2 className="text-3xl font-extrabold leading-tight">{mine.status === "confirmed" ? "You're booked" : mine.status === "declined" ? "Pick another time" : "Request received"}</h2>
                 <p className="mt-3 text-lg">{mine.service}<br />{mine.date ? formatDay(mine.date) : mine.slot.split(" ")[0]} at {timeOf(mine.slot)}</p>
                 {mine.status === "pending" && <p className="mt-3 text-soft">{mine.proposedSlot ? `The clinic can do ${mine.proposedSlot} instead. Please call or message them to agree it.` : "It isn't confirmed yet. The clinic will call you to confirm."}</p>}

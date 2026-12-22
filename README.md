@@ -3,7 +3,7 @@
 A booking demo for small clinics. **The calendar is a smile:** top teeth are days,
 bottom teeth are times, and the one you pick turns gold.
 
-**Live:** https://ai-receptionist-demo-amaedas-projects.vercel.app/
+**Live:** https://amaeda.vercel.app/demos/clinic (this copy keeps requests in your own browser)
 
 The clinic is **invented**. The demo is hidden from search engines, and visitors are
 asked not to enter real details.
