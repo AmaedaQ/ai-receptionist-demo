@@ -1,7 +1,9 @@
-import Receptionist from "@/components/Receptionist";
+import Reception from "@/components/Reception";
+import { readSettings } from "@/lib/settings";
 
-export const metadata = { title: "Owner dashboard" };
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Reception desk" };
 
-export default function OwnerPage() {
-  return <Receptionist view="owner" />;
+export default async function OwnerPage() {
+  return <Reception initial={await readSettings()} />;
 }

@@ -72,8 +72,8 @@ const ALL_SMILES: ClinicSettings = {
 
 const SAMPLE_CLINIC: ClinicSettings = {
   ...ALL_SMILES,
-  businessName: "Sample Dental Clinic",
-  tagline: "Demo with invented details",
+  businessName: "Marrow Bay Dental",
+  tagline: "An invented clinic, built as a demo",
   phone: "", email: "", address: "", rating: "", reviewCount: "", ratingSource: "",
   services: [
     { id: "svc_checkup", name: "Check-up and cleaning", category: "Routine", duration: "45 mins", price: "", blurb: "Exam, clean and polish" },

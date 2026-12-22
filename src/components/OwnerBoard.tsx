@@ -19,7 +19,7 @@ type Props = {
 
 const digits = (s: string) => s.replace(/\D/g, "");
 const time = (slot: string) => slot.slice(slot.indexOf(" ") + 1);
-const card = "rounded-3xl border border-mint-border bg-white shadow-card dark:bg-[#232120]";
+const card = "rounded-3xl border border-mint-border bg-white shadow-card";
 const quiet = "rounded-full border border-mint-border px-3.5 py-2 text-[13px] font-semibold transition hover:border-brand";
 
 function waitingFor(createdAt: string): string {
@@ -67,7 +67,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
   return (
     <div data-testid="bookings-feed">
       {system && (!system.savedPermanently || !system.emailAlerts) && (
-        <p role="status" className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+        <p role="status" className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           {!system.savedPermanently && <>Demo storage: bookings can disappear when the server restarts. </>}
           {!system.emailAlerts && <>Email alerts are off, so check this page for new requests.</>}
         </p>
@@ -87,7 +87,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
       </dl>
 
       {error && (
-        <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+        <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error} <button onClick={onRetry} className="ml-2 font-semibold underline">Try again</button>
         </div>
       )}
@@ -95,7 +95,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1.35fr_1fr]">
         <section aria-labelledby="waiting-heading">
           <h3 id="waiting-heading" className="font-display text-[22px] font-semibold">Waiting for your reply</h3>
-          {loading && bookings.length === 0 && <div aria-label="Loading bookings" className="mt-4 h-36 animate-pulse rounded-3xl bg-slate-200/60 dark:bg-white/5" />}
+          {loading && bookings.length === 0 && <div aria-label="Loading bookings" className="mt-4 h-36 animate-pulse rounded-3xl bg-slate-200/60" />}
           {!loading && !error && waiting.length === 0 && (
             <div className={`${card} mt-4 p-8 text-center`}>
               <p data-testid={bookings.length === 0 ? "no-bookings" : undefined} className="font-semibold">You&apos;re all caught up.</p>
@@ -117,23 +117,23 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
                   </p>
                 </div>
                 <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-mint-muted">
-                  <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">{b.proposedSlot ? `Suggested ${b.proposedSlot}` : "Pending confirmation"}</span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">{b.proposedSlot ? `Suggested ${b.proposedSlot}` : "Pending confirmation"}</span>
                   <span>Sent {waitingFor(b.createdAt)}</span><span>{b.phone}</span><span className="font-mono">{b.reference}</span>
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button disabled={busy === b.id} onClick={() => act(b.id, () => onStatus(b.reference, "confirmed"))} className="rounded-full bg-green-700 px-5 py-2 text-[13px] font-semibold text-white transition hover:bg-green-800 disabled:opacity-50">{b.proposedSlot ? "Confirm new time" : "Confirm"}</button>
                   {contact(b)}
                   <button onClick={() => { setSuggestFor(suggestFor === b.id ? "" : b.id); setSuggested(""); }} aria-expanded={suggestFor === b.id} className={quiet}>Suggest another time</button>
-                  <button disabled={busy === b.id} onClick={() => act(b.id, () => onStatus(b.reference, "declined"))} className="rounded-full px-3 py-2 text-[13px] font-semibold text-red-700 hover:underline dark:text-red-400">Decline</button>
+                  <button disabled={busy === b.id} onClick={() => act(b.id, () => onStatus(b.reference, "declined"))} className="rounded-full px-3 py-2 text-[13px] font-semibold text-red-700 hover:underline">Decline</button>
                 </div>
                 {suggestFor === b.id && (
-                  <form className="mt-3 flex flex-wrap gap-2 rounded-2xl bg-mint-bg p-3 dark:bg-[#171715]" onSubmit={e => { e.preventDefault(); void act(b.id, () => onStatus(b.reference, "pending", suggested)); }}>
+                  <form className="mt-3 flex flex-wrap gap-2 rounded-2xl bg-mint-bg p-3" onSubmit={e => { e.preventDefault(); void act(b.id, () => onStatus(b.reference, "pending", suggested)); }}>
                     <label htmlFor={`suggest-${b.id}`} className="sr-only">Another time for {b.name}</label>
-                    <select id={`suggest-${b.id}`} required value={suggested} onChange={e => setSuggested(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#232120]">
+                    <select id={`suggest-${b.id}`} required value={suggested} onChange={e => setSuggested(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
                       <option value="">Choose a time</option>
                       {slots.filter(s => s !== b.slot && !bookings.some(x => x.slot === s && x.status !== "declined")).map(s => <option key={s}>{s}</option>)}
                     </select>
-                    <button type="submit" disabled={!suggested || busy === b.id} className="rounded-full bg-[#262626] px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-[#262626]">Save suggestion</button>
+                    <button type="submit" disabled={!suggested || busy === b.id} className="rounded-full bg-[#262626] px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-50">Save suggestion</button>
                     <p className="w-full text-[13px] text-mint-muted">Then use WhatsApp to ask the patient. Nothing is confirmed until you press Confirm.</p>
                   </form>
                 )}
@@ -141,7 +141,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
                   <details className="mt-3 text-[13px] text-mint-muted">
                     <summary className="cursor-pointer">Text messages</summary>
                     <div data-testid="sms-feed" className="mt-2 space-y-2">
-                      {b.smsLogs.map((m, i) => <p key={i} className="rounded-xl bg-mint-bg p-3 dark:bg-[#171715]"><strong>{m.recipient}: {m.simulated ? "not sent (texting isn't set up)" : "sent"}</strong><br />{m.body}</p>)}
+                      {b.smsLogs.map((m, i) => <p key={i} className="rounded-xl bg-mint-bg p-3"><strong>{m.recipient}: {m.simulated ? "not sent (texting isn't set up)" : "sent"}</strong><br />{m.body}</p>)}
                     </div>
                   </details>
                 )}
@@ -160,7 +160,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
                 {confirmed.filter(b => (b.date || "") === day).map(b => (
                   <li key={b.id} className="py-2.5 pl-4">
                     <div className="flex gap-3"><span className="w-[4.6rem] shrink-0 text-sm font-semibold tabular-nums">{time(b.slot)}</span><span className="min-w-0 text-sm"><strong>{b.name}</strong><br /><span className="text-mint-muted">{b.service} · Confirmed</span></span></div>
-                    <div className="mt-2 flex flex-wrap gap-2">{contact(b)}<button onClick={() => onCancel(b.reference, b.cancelToken)} className="px-2 text-[13px] font-semibold text-red-700 hover:underline dark:text-red-400">Cancel</button></div>
+                    <div className="mt-2 flex flex-wrap gap-2">{contact(b)}<button onClick={() => onCancel(b.reference, b.cancelToken)} className="px-2 text-[13px] font-semibold text-red-700 hover:underline">Cancel</button></div>
                   </li>
                 ))}
               </ol>
@@ -177,7 +177,7 @@ export default function OwnerBoard({ bookings, clinicName, slots, system, loadin
           </ul>
         </details>
       )}
-      {bookings.length > 0 && <div className="mt-6 text-right"><button data-testid="reset-demo" onClick={() => { if (window.confirm("Delete every booking? This cannot be undone.")) onClear(); }} className="text-[13px] font-semibold text-red-700 hover:underline dark:text-red-400">Clear all bookings</button></div>}
+      {bookings.length > 0 && <div className="mt-6 text-right"><button data-testid="reset-demo" onClick={() => { if (window.confirm("Delete every booking? This cannot be undone.")) onClear(); }} className="text-[13px] font-semibold text-red-700 hover:underline">Clear all bookings</button></div>}
     </div>
   );
 }

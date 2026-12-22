@@ -1,26 +1,17 @@
 import type { Config } from "tailwindcss";
-const config: Config = {
-  darkMode: "class",
+
+export default {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ["Inter", "var(--font-body)", "ui-sans-system", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
-        display: ["Fraunces", "var(--font-display)", "Georgia", "serif"],
-        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
-      },
+      fontFamily: { sans: ['"Gabarito Variable"', "system-ui", "sans-serif"], display: ['"Gabarito Variable"', "system-ui", "sans-serif"] },
       colors: {
-        brand: { DEFAULT: "#E67E22", dark: "#B85C14", soft: "#DFF2E9" },
-        mint: { bg: "#FAFBF9", surface: "#FFFFFF", text: "#262626", muted: "#5C6B64", border: "#E4EBE7" },
+        ink: "#0A3A40", paste: "#BDEBE1", lip: "#E8415A", mouth: "#7D1230", gold: "#FFC93C", soft: "#3F666A", line: "#C9DEDB",
+        // Names used by the reception dashboard.
+        brand: { DEFAULT: "#0A3A40", dark: "#0A3A40", soft: "#E3F6F2" },
+        mint: { bg: "#E3F6F2", surface: "#fff", text: "#0A3A40", muted: "#3F666A", border: "#C9DEDB" },
       },
-      boxShadow: {
-        soft: "0 1px 2px rgb(16 24 40 / .06), 0 4px 16px rgb(16 24 40 / .08)",
-        card: "0 1px 2px rgb(16 24 40 / .05), 0 8px 24px rgb(16 24 40 / .06)",
-        lift: "0 12px 32px rgb(16 24 40 / .12)",
-      },
-      borderRadius: { "4xl": "2rem" },
+      boxShadow: { card: "none", soft: "none", lift: "none" },
     },
   },
-  plugins: [],
-};
-export default config;
+} satisfies Config;

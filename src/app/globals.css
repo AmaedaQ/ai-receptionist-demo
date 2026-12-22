@@ -2,184 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Fonts and the hero photo live in sibling files (fonts-inter.css,
-   fonts-fraunces.css, fonts-fraunces-italic.css, hero-photo.css),
-   all imported from layout.tsx. They are split out only because the
-   base64 data URIs are large; the design is unchanged. */
+body { background: #fff; color: #0a3a40; font-size: 1.0625rem; line-height: 1.5; }
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
+:focus-visible { outline: 3px solid #0a3a40; outline-offset: 3px; }
 
+/* The calendar is a smile: top teeth are days, bottom teeth are times. */
+.mouth {
+  position: relative; overflow: hidden; background: #7d1230; border: 16px solid #e8415a;
+  border-radius: 56px 56px 50% 50% / 56px 56px 44% 44%; padding: 0 5% 11%;
+}
+.mouth::after { content: ""; position: absolute; left: 24%; right: 24%; bottom: -14%; height: 44%; border-radius: 50%; background: #f2788a; }
+.teeth { position: relative; z-index: 1; display: flex; justify-content: center; gap: 4px; }
+.tooth {
+  position: relative; top: var(--rise); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; max-width: 104px;
+  background: #fff; color: #0a3a40; font-weight: 600; line-height: 1.15; cursor: pointer;
+  transition: background-color 0.15s, transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.tooth-top { height: 116px; padding-top: 10px; margin-top: 0; box-shadow: 0 -14px 0 #fff; border-radius: 6px 6px 46% 46% / 6px 6px 34% 34%; }
+.tooth-bottom { height: 84px; padding-top: 6px; border-radius: 46% 46% 6px 6px / 34% 34% 6px 6px; }
+.tooth:hover:not(:disabled):not([aria-pressed="true"]) { background: #fff3cf; }
+.tooth[aria-pressed="true"] { background: #ffc93c; }
+.tooth-top[aria-pressed="true"] { box-shadow: 0 -20px 0 #ffc93c; }
+.tooth-top:disabled { box-shadow: none; }
+.tooth-top:hover:not(:disabled):not([aria-pressed="true"]) { box-shadow: 0 -14px 0 #fff3cf; }
+.tooth-top[aria-pressed="true"] { transform: translateY(6px); }
+.tooth-bottom[aria-pressed="true"] { transform: translateY(-8px); }
+.tooth:disabled { background: #5a0a21; color: #ffd9e0; cursor: not-allowed; font-weight: 500; }
+.tooth:focus-visible { outline: 4px solid #ffc93c; outline-offset: -8px; }
+.tooth[aria-pressed="true"]:focus-visible { outline-color: #0a3a40; }
 
-/* Self-hosted fonts — Fraunces (display serif) + Inter (UI/body), latin
-   subsets embedded as base64 data URIs. No Google Fonts at runtime: the
-   Vercel build sandbox cannot reach it, the GitHub snapshot push cannot
-   carry binary files, and the app must not depend on an external font CDN. */
+.eye { width: 74px; height: 74px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.pupil { width: 32px; height: 32px; border-radius: 50%; background: #0a3a40; transition: transform 0.12s ease-out; }
+.happy .eye { background: transparent; height: 74px; }
+.happy .pupil { width: 66px; height: 36px; border-radius: 60px 60px 0 0; background: transparent; border: 11px solid #0a3a40; border-bottom: 0; transform: none !important; }
 
-:root {
-  color-scheme: light;
-  --font-display: "Fraunces", Georgia, serif;
-  --font-body: "Inter", ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --brand: #e67e22;
-  --brand-dark: #b85c14;
-  --brand-soft: #dff2e9;
-  --bg: #fafbf9;
-  --surface: #ffffff;
-  --text: #262626;
-  --muted: #5c6b64;
-  --border: #e4ebe7;
-  --ease-out: cubic-bezier(.2, .8, .2, 1);
+.field { display: block; width: 100%; margin-top: 0.35rem; padding: 0.75rem 0.9rem; font-size: 1.0625rem; font-weight: 400; background: #fff; border: 2px solid #7fa5a5; border-radius: 12px; }
+.field:focus { outline: none; border-color: #0a3a40; box-shadow: 0 0 0 3px #bdebe1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.85rem 1.4rem; border-radius: 999px; background: #0a3a40; color: #fff; font-weight: 700; transition: background-color 0.15s; }
+.btn:hover:not(:disabled) { background: #c5213f; }
+.btn:disabled { opacity: 0.55; }
+@media (max-width: 480px) {
+  .mouth { border-width: 11px; padding-left: 3%; padding-right: 3%; border-radius: 40px 40px 50% 50% / 40px 40px 34% 34%; padding-bottom: 15%; }
+  .teeth-bottom { flex-wrap: wrap; }
+  .teeth-bottom .tooth { flex: 0 0 calc(25% - 4px); height: 66px; top: 0; }
+  .tooth-top { height: 92px; }
+  .eye { width: 56px; height: 56px; } .happy .eye { height: 56px; } .pupil { width: 24px; height: 24px; }
 }
-.dark {
-  color-scheme: dark;
-  --bg: #171715;
-  --surface: #232120;
-  --text: #f5f4f2;
-  --muted: #b0aca4;
-  --border: rgb(255 255 255 / 0.1);
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
-body {
-  font-family: var(--font-body);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  background: var(--bg);
-  color: var(--text);
-}
-
-::selection {
-  background: var(--brand-soft);
-  color: var(--brand-dark);
-}
-
-/* Hero grid: mobile order is intro → chat → services → how it works
-   (the chat is the booking action, so it comes right after the intro
-   on a phone). On desktop the booking widget moves to the LEFT column
-   (7fr, sticky) and the intro + services + steps sit in the right
-   column (5fr) — the booking action leads, the clinic info supports it.
-   The chat starts at the top of the grid either way, so its dvh-based
-   height always fits the viewport on arrival. */
-.hero-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-@media (min-width: 1024px) {
-  .hero-grid {
-    display: grid;
-    grid-template-columns: 7fr 5fr;
-    grid-template-areas:
-      "chat intro"
-      "chat booking"
-      "chat services"
-      "chat how"
-      "chat bring";
-    align-items: start;
-    gap: 2.5rem;
-  }
-  .hero-intro { grid-area: intro; }
-  .hero-booking { grid-area: booking; }
-  .hero-chat { grid-area: chat; }
-  .hero-services { grid-area: services; }
-  .hero-how { grid-area: how; }
-  .hero-bring { grid-area: bring; }
-}
-
-/* Horizontal chip/date strips scroll without a visible scrollbar.
-   Scroll is contained here too, so a wheel over a strip never moves
-   the page. */
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  overscroll-behavior: contain;
-}
-.no-scrollbar::-webkit-scrollbar { display: none; }
-
-/* Visible keyboard focus everywhere (2026 a11y baseline). */
-:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-/* Chat message entrance — one easing curve, 180–250ms, everywhere. */
-.msg-in {
-  animation: fade-up 0.25s var(--ease-out) both;
-}
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Typing indicator dots. */
-.typing-dot {
-  animation: typing 1.2s infinite ease-in-out;
-}
-.typing-dot:nth-child(2) { animation-delay: 0.15s; }
-.typing-dot:nth-child(3) { animation-delay: 0.3s; }
-@keyframes typing {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-4px); opacity: 1; }
-}
-
-/* Live status dot pulse (open only). */
-@keyframes soft-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(34 197 94 / 0.45); }
-  50% { box-shadow: 0 0 0 4px rgb(34 197 94 / 0); }
-}
-.dot-live { animation: soft-pulse 2s infinite ease-out; }
-
-/* Booking success toast. */
-.toast-in {
-  animation: toast-in 0.3s var(--ease-out) both;
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-/* Skip link: hidden until keyboard focus. */
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  z-index: 50;
-  background: var(--brand);
-  color: #fff;
-  padding: 0.5rem 1rem;
-  border-radius: 0 0 0.75rem 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.skip-link:focus {
-  left: 0;
-}
-
-/* Slim chat scrollbar. Scroll is contained here: wheeling inside the
-   chat log must never scroll the page (no scroll chaining). */
-.chat-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(148 163 184 / 0.6) transparent;
-  overscroll-behavior: contain;
-}
-.chat-scroll::-webkit-scrollbar { width: 6px; }
-.chat-scroll::-webkit-scrollbar-thumb {
-  background: rgb(148 163 184 / 0.6);
-  border-radius: 999px;
-}
-
-/* Respect reduced motion: no animation, no smooth scrolling. */
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* Hero photography, embedded (generic bright dental surgery stock photo —
-   not the clinic's own team or surgery). A data URI keeps the repo and the
-   deploy self-contained: no binary asset to push, no external image host,
-   and it can never fail to load and leave a blank block. */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

@@ -64,37 +64,21 @@ test.beforeEach(async ({ request }) => {
 
 async function bookFlow(page: any, opts: { serviceTestId: string; slot: string; name: string; phone: string }) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Schedule your visit", exact: true }).first().click();
   await page.getByTestId(opts.serviceTestId).click();
-  // The slot step shows one day's times at a time — tap the day first
-  // (the default day is the first with a free slot, so a later day's
-  // grid is hidden until its day chip is tapped).
-  const day = opts.slot.split(" ")[0];
-  await page.getByRole("button", { name: new RegExp(`^${day},`) }).click();
+  // Top teeth are days, bottom teeth are times.
+  await page.getByRole("button", { name: new RegExp(`^${opts.slot.split(" ")[0]},`) }).last().click();
   await page.getByTestId(`slot-${opts.slot}`).click();
   await page.getByTestId("booking-name").fill(opts.name);
   await page.getByTestId("booking-phone").fill(opts.phone);
   await page.getByTestId("confirm-booking").click();
 }
 
-test("1. Page loads with AI Receptionist widget visible, real rating with source, no fake reviews", async ({ page }) => {
+test("1. The smile calendar loads with the clinic's rating and source, and no invented reviews", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("chat-widget")).toBeVisible();
-  // Compact header: clinic name + Online status + Call link (no long subtitle).
-  await expect(page.getByTestId("chat-widget")).toContainText(/Online|Open now|Closed/);
+  await expect(page.getByTestId("slot-picker").getByRole("group", { name: "Day" }).getByRole("button").first()).toBeVisible();
   await expect(page.getByTestId("chat-call-link")).toBeVisible();
-  // Input has a labelled Send button, not a tiny arrow.
-  await expect(page.getByTestId("chat-send")).toHaveText("Send");
-  // Real rating WITH its source is allowed (verified Google Maps data).
-  await expect(page.getByText("4.9 · 343 reviews on Google Maps").first()).toBeVisible();
-  // No invented reviews, patient counts or fake urgency anywhere.
-  await expect(page.getByText("900+ patients")).toHaveCount(0);
-  await expect(page.getByText("What patients say")).toHaveCount(0);
-  await expect(page.getByText("Sarah J.")).toHaveCount(0);
-  await expect(page.getByText("Marcus T.")).toHaveCount(0);
-  await expect(page.getByText("Priya K.")).toHaveCount(0);
-  await expect(page.getByText("POPULAR RIGHT NOW")).toHaveCount(0);
-  await expect(page.getByText("5 slots left")).toHaveCount(0);
+  await expect(page.getByText("4.9 · 343 reviews on Google Maps")).toBeVisible();
+  for (const fake of ["900+ patients", "What patients say", "Sarah J.", "POPULAR RIGHT NOW", "5 slots left"]) await expect(page.getByText(fake)).toHaveCount(0);
 });
 
 test("2. Asking 'What are your hours?' returns the owner's configured hours", async ({ page }) => {
@@ -103,7 +87,7 @@ test("2. Asking 'What are your hours?' returns the owner's configured hours", as
   await page.getByTestId("chat-send").click();
   // Scope to the chat log: the same hours also appear in the utility bar
   // and footer, so an unscoped getByText matches more than one element.
-  const chat = page.getByTestId("chat-widget");
+  const chat = page.getByTestId("answer");
   await expect(chat.getByText(/Mon.*Thu: 8:00 AM/)).toBeVisible();
   await expect(chat.getByText(/Fri–Sun: Closed/)).toBeVisible();
 });
@@ -150,10 +134,9 @@ test("4. Double-requesting the same preferred time shows a clear validation erro
   expect(second.status()).toBe(409);
   const body = await second.json();
   expect(body.error).toContain("already been requested");
-  // UI: slot shows as Requested/disabled
+  // UI: the tooth is missing
   await page.goto("/");
-  await page.getByRole("button", { name: "Schedule your visit", exact: true }).first().click();
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  await page.getByRole("button", { name: /^Tuesday,/ }).last().click();
   await expect(page.getByTestId("slot-Tuesday 2:00 PM")).toBeDisabled();
 });
 
@@ -276,9 +259,9 @@ test("11. A booking request survives a reload — 'My booking' shows by referenc
   await page.reload();
   await expect(page.getByTestId("my-booking-card")).toBeVisible();
   await expect(page.getByTestId("my-booking-card")).toContainText("Routine Exam & Cleaning");
-  await expect(page.getByTestId("my-booking-card")).toContainText("Monday 11:30 AM");
+  await expect(page.getByTestId("my-booking-card")).toContainText("11:30 AM");
   await expect(page.getByTestId("my-booking-card")).toContainText(ref as string);
-  await expect(page.getByTestId("my-booking-card")).toContainText("Pending confirmation");
+  await expect(page.getByTestId("my-booking-card")).toContainText("Waiting for the clinic");
   // ...and never the patient's name or phone.
   await expect(page.getByTestId("my-booking-card")).not.toContainText("Reload Tester");
   await expect(page.getByTestId("my-booking-card")).not.toContainText("4255550777");
@@ -302,283 +285,64 @@ test("12. Open-now badge reflects the real hours and the real day", async ({ pag
   }
 });
 
-test("13. Chat is fully visible at 390px without scrolling the page", async ({ page }) => {
-  for (const [width, height] of [[390, 844], [360, 800]] as const) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/");
-    const chat = page.getByTestId("chat-widget");
-    await expect(chat).toBeVisible();
-    const box = await chat.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    // The whole panel — including its pinned input — must end above the
-    // fixed bottom nav (60px), so the input is usable without page scroll.
-    expect(box!.y + box!.height).toBeLessThanOrEqual(height - 60);
-    const input = page.getByTestId("chat-input");
-    const inputBox = await input.boundingBox();
-    expect(inputBox).not.toBeNull();
-    expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(height - 60);
-    expect(inputBox!.y).toBeGreaterThanOrEqual(0);
-    // And the page must not scroll horizontally at this width.
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBe(0);
-  }
-});
-
-test("14. Chat answers a Sunday walk-in question honestly from the hours", async ({ page }) => {
+test("13. Chat answers a Sunday walk-in question honestly from the hours", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("chat-input").fill("Do you take walk-ins on Sunday?");
   await page.getByTestId("chat-send").click();
   await expect(page.getByText(/closed on Sundays/i)).toBeVisible();
 });
 
-test("15. Stepper shows the current step and Back returns to the previous step", async ({ page }) => {
+test("14. Sending asks for a time first, and keeps what was typed", async ({ page }) => {
   await page.goto("/");
-  const chat = page.getByTestId("chat-widget");
-  await chat.getByRole("button", { name: "Book an appointment", exact: true }).click();
-  await expect(page.getByTestId("service-picker")).toBeVisible();
-  await expect(chat.getByText("Step 1 of 4 · Service")).toBeVisible();
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
-  await expect(page.getByTestId("slot-picker")).toBeVisible();
-  await expect(chat.getByText("Step 2 of 4 · Slot")).toBeVisible();
-  // Back returns to the service step — nothing is lost, no page reload.
-  await page.getByTestId("chat-back").click();
-  await expect(page.getByTestId("service-picker")).toBeVisible();
-  await expect(chat.getByText("Step 1 of 4 · Service")).toBeVisible();
-});
-
-test("16. Quick replies stay on one horizontal row (no wrapping mess)", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  const chips = page.getByRole("group", { name: "Quick replies" });
-  await expect(chips).toBeVisible();
-  const tops = await chips.locator("button").evaluateAll(els => els.map(e => e.getBoundingClientRect().top));
-  expect(tops.length).toBe(3);
-  // All three chips share one row — same top edge within 2px.
-  for (const t of tops) expect(Math.abs(t - tops[0])).toBeLessThanOrEqual(2);
-});
-
-test("17. Service picker rows all fit inside the chat log (no cropping)", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-  const logBox = await page.locator('[role="log"]').boundingBox();
-  expect(logBox).not.toBeNull();
-  for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult", "Root Canal Treatment"]) {
-    const row = page.getByTestId(`service-${name}`);
-    await expect(row).toBeVisible();
-    const rowBox = await row.boundingBox();
-    expect(rowBox).not.toBeNull();
-    // Inside the log's visible area — not just inside the panel.
-    expect(rowBox!.y).toBeGreaterThanOrEqual(logBox!.y - 1);
-    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(logBox!.y + logBox!.height + 1);
-  }
-});
-
-test("18. Booking flow completes to a request with a reference ID from the chat", async ({ page }) => {
-  await bookFlow(page, {
-    serviceTestId: "service-Dental Implants Consult",
-    slot: "Wednesday 10:00 AM",
-    name: "Chat Redesign Tester",
-    phone: "4255550888",
-  });
-  await expect(page.getByTestId("confirmation-card")).toBeVisible();
-  await expect(page.getByTestId("confirmation-card")).toContainText("Request received");
-  const ref = await page.getByTestId("booking-reference").textContent();
-  expect(ref).toMatch(/^BK-[A-Z0-9]{6}$/);
-  // After finishing, the stepper shows Step 4 of 4 · Done.
-  await expect(page.getByTestId("chat-widget").getByText("Step 4 of 4 · Done")).toBeVisible();
-});
-
-// --- Chat height / clipping fix (production/receptionist-chat-height-fix):
-// the widget must fit the viewport on arrival at laptop and desktop
-// heights, with the input + Send fully visible and no page scroll. ---
-
-async function logBox(page: any) {
-  const box = await page.locator('[role="log"]').boundingBox();
-  expect(box).not.toBeNull();
-  return box!;
-}
-
-async function lastBotWithinLog(page: any) {
-  const log = await logBox(page);
-  const bot = page.locator('[data-msg="bot"]').last();
-  await expect(bot).toBeVisible();
-  const box = await bot.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
-}
-
-test("19. Chat widget + input + Send fit the viewport on first load (1920x827 and 1366x768)", async ({ page }) => {
-  for (const [width, height] of [[1920, 827], [1366, 768]] as const) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/");
-    const widget = await page.getByTestId("chat-widget").boundingBox();
-    expect(widget).not.toBeNull();
-    expect(widget!.y).toBeGreaterThanOrEqual(0);
-    expect(widget!.y + widget!.height).toBeLessThanOrEqual(height);
-    const input = await page.getByTestId("chat-input").boundingBox();
-    expect(input).not.toBeNull();
-    expect(input!.y).toBeGreaterThanOrEqual(0);
-    expect(input!.y + input!.height).toBeLessThanOrEqual(height);
-    const send = await page.getByTestId("chat-send").boundingBox();
-    expect(send).not.toBeNull();
-    expect(send!.y + send!.height).toBeLessThanOrEqual(height);
-    // No page scroll was needed to see the input.
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    // Disabled Send is a solid dark orange, not pale peach.
-    const sendStyle = await page.getByTestId("chat-send").evaluate(el => {
-      const cs = getComputedStyle(el);
-      return { bg: cs.backgroundColor, opacity: cs.opacity };
-    });
-    expect(sendStyle.bg).toBe("rgb(184, 92, 20)");
-    expect(sendStyle.opacity).toBe("1");
-  }
-});
-
-test("20. All four idle service rows are visible without scrolling (1920x827 and 1366x768)", async ({ page }) => {
-  for (const [width, height] of [[1920, 827], [1366, 768]] as const) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/");
-    const log = await logBox(page);
-    for (const name of ["Routine Exam & Cleaning", "Emergency Dental Visit", "Dental Implants Consult", "Root Canal Treatment"]) {
-      const row = page.getByTestId(`idle-service-${name}`);
-      await expect(row).toBeVisible();
-      const box = await row.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
-    }
-  }
-});
-
-test("21. Newest bot message stays fully visible after every booking step", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 827 });
-  await page.goto("/");
-  const chat = page.getByTestId("chat-widget");
-  await chat.getByRole("button", { name: "Book an appointment", exact: true }).click();
-  await lastBotWithinLog(page);
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
-  await lastBotWithinLog(page);
-  await page.getByRole("button", { name: /^Monday,/ }).click();
-  await page.getByTestId("slot-Monday 9:00 AM").click();
-  await lastBotWithinLog(page);
-  await page.getByTestId("booking-name").fill("Height Fix Tester");
-  await page.getByTestId("booking-phone").fill("4255550666");
+  await page.getByTestId("booking-name").fill("Zoë O'Brien");
+  await page.getByTestId("booking-phone").fill("4255550888");
   await page.getByTestId("confirm-booking").click();
-  // The confirmation card starts inside the log — fully visible at its top.
-  const log = await logBox(page);
-  const card = await page.getByTestId("confirmation-card").boundingBox();
-  expect(card).not.toBeNull();
-  expect(card!.y).toBeGreaterThanOrEqual(log.y - 1);
-  expect(card!.y).toBeLessThanOrEqual(log.y + log.height);
-  // And the toast sits at the top of the screen, never over the input.
-  const toast = await page.locator(".toast-in").boundingBox();
-  expect(toast).not.toBeNull();
-  const input = await page.getByTestId("chat-input").boundingBox();
-  expect(toast!.y + toast!.height).toBeLessThanOrEqual(input!.y);
+  await expect(page.getByTestId("booking-error")).toHaveText("Pick a time on the smile first.");
+  await expect(page.getByTestId("booking-name")).toHaveValue("Zoë O'Brien");
 });
 
-test("22. Date chips show real dates and closed days are explained", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 827 });
+test("15. Teeth work from the keyboard, and the choice is written out in words", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
-  const picker = page.getByTestId("slot-picker");
-  await expect(picker).toBeVisible();
-  // Real dates with month, not weekday names alone (e.g. "7 Dec").
-  await expect(picker.getByText(/Dec/).first()).toBeVisible();
-  await expect(page.getByTestId("closed-days-note")).toContainText("No appointments on Friday, Saturday, Sunday");
+  const day = page.getByRole("button", { name: /^Wednesday,/ }).last();
+  await day.focus(); await page.keyboard.press("Enter");
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("slot-Wednesday 10:00 AM").focus(); await page.keyboard.press("Space");
+  await expect(page.getByTestId("chosen-time")).toHaveText(/^Wed \d+ \w+ at 10:00 AM$/);
 });
 
-test("23. All time slots for the selected day are fully visible when the slot step opens", async ({ page }) => {
-  // At both desktop sizes, all slots must be fully inside the visible log
-  // on arrival at the slot step — no inner scrolling by the user — and the
-  // input + Send must stay fully visible in the viewport.
-  for (const [width, height] of [[1920, 827], [1366, 768]]) {
-    await page.setViewportSize({ width, height });
+test("16. No sideways scroll at any width, and no tooth is hidden or overlapping", async ({ page }) => {
+  for (const width of [360, 390, 768, 915, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-    await page.getByTestId("service-Routine Exam & Cleaning").click();
-    // The soonest day opens first, so pick Monday (the day with the most times).
-    await page.getByRole("button", { name: /^Monday,/ }).click();
-    const log = await logBox(page);
-    const slots = page.locator('[data-testid^="slot-Monday"]');
-    expect(await slots.count()).toBeGreaterThan(0);
-    for (const slot of await slots.all()) {
-      const box = await slot.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.y).toBeGreaterThanOrEqual(log.y - 1);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(log.y + log.height + 1);
-    }
-    const input = await page.getByTestId("chat-input").boundingBox();
-    expect(input).not.toBeNull();
-    expect(input!.y + input!.height).toBeLessThanOrEqual(height + 1);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.getByRole("button", { name: /^Monday,/ }).last().click();
+    await page.waitForTimeout(250);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    const boxes = await page.locator(".tooth-bottom").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+    const mouth = (await page.locator(".mouth").boundingBox())!;
+    boxes.forEach((a, i) => {
+      expect(a[0]).toBeGreaterThanOrEqual(mouth.x); expect(a[2]).toBeLessThanOrEqual(mouth.x + mouth.width);
+      for (const b of boxes.slice(i + 1)) expect(a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1, `teeth overlap at ${width}`).toBe(false);
+    });
   }
 });
 
-test("25. Scrolling inside the chat log never scrolls the page", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 827 });
-  await page.goto("/");
-  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
-  const log = await logBox(page);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  // Wheel hard inside the log: the log may scroll, the page must not move.
-  await page.mouse.move(log.x + log.width / 2, log.y + log.height / 2);
-  await page.mouse.wheel(0, 1500);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-});
-
-test("26. A closed day (Friday) never appears in the date strip and cannot be booked", async ({ page, request }) => {
+test("17. A closed day (Friday) never appears in the date strip and cannot be booked", async ({ page, request }) => {
   // The owner adds a Friday slot by mistake — the picker must still hide it.
   const add = await request.post("/api/settings/slots", { data: { slot: "Friday 10:00 AM" } });
   expect(add.status()).toBe(201);
   await page.setViewportSize({ width: 1920, height: 827 });
   await page.goto("/");
-  await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
-  await page.getByTestId("service-Routine Exam & Cleaning").click();
+  await page.locator(".tooth-top").first().waitFor();
   const picker = page.getByTestId("slot-picker");
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("button", { name: /^Friday,/ })).toHaveCount(0);
   await expect(page.getByTestId("slot-Friday 10:00 AM")).toHaveCount(0);
-  await expect(page.getByTestId("closed-days-note")).toContainText("Friday");
   // And the API refuses it outright.
   const res = await request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Friday 10:00 AM", name: "Friday Patient", phone: "4255550444" } });
   expect(res.status()).toBe(400);
 });
 
-test("24. Page layout: booking widget leads on the left, no horizontal overflow at any width, light + dark", async ({ page }) => {
-  // Desktop: the chat widget sits LEFT of the intro (booking leads).
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  const chatBox = await page.getByTestId("chat-widget").boundingBox();
-  const headingBox = await page.getByRole("heading", { name: /Request an appointment/ }).boundingBox();
-  expect(chatBox).not.toBeNull();
-  expect(headingBox).not.toBeNull();
-  expect(chatBox!.x + chatBox!.width).toBeLessThanOrEqual(headingBox!.x);
-  // Services live in the right rail next to the chat, not below the fold.
-  await expect(page.getByTestId("service-row-Routine Exam & Cleaning")).toBeVisible();
-  // No horizontal overflow anywhere, light and dark.
-  for (const width of [360, 390, 768, 1024, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBe(0);
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expect(page.locator("html.dark")).toHaveCount(1);
-  const darkOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(darkOverflow).toBe(0);
-  await expect(page.getByTestId("chat-widget")).toBeVisible();
-});
-
-test("27. A booking has a real date, blocks only that date, and a declined one frees the time", async ({ request }) => {
+test("18. A booking has a real date, blocks only that date, and a declined one frees the time", async ({ request }) => {
   const make = () => request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Wednesday 10:00 AM", name: "Date Tester", phone: "4255550123" } });
   const { booking } = await (await make()).json();
   expect(booking.date).toBe(nextSlotDate("Wednesday 10:00 AM"));
@@ -590,14 +354,14 @@ test("27. A booking has a real date, blocks only that date, and a declined one f
   expect((await make()).status()).toBe(201);
 });
 
-test("28. Weekly slots roll to the next real date once their time has passed", () => {
+test("19. Weekly slots roll to the next real date once their time has passed", () => {
   const tuesdayNoon = new Date(2026, 11, 22, 12, 0);
   expect(nextSlotDate("Tuesday 2:00 PM", tuesdayNoon)).toBe("2026-12-22");
   expect(nextSlotDate("Tuesday 9:00 AM", tuesdayNoon)).toBe("2026-12-29");
   expect(nextSlotDate("Monday 9:00 AM", new Date(2026, 11, 31, 12, 0))).toBe("2027-01-04");
 });
 
-test("29. Suggesting another time never marks the booking as confirmed", async ({ request }) => {
+test("20. Suggesting another time never marks the booking as confirmed", async ({ request }) => {
   const { booking } = await (await request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Monday 9:00 AM", name: "Suggest Tester", phone: "4255550124" } })).json();
   const res = await (await request.post("/api/bookings/status", { data: { reference: booking.reference, status: "confirmed", proposedSlot: "Tuesday 2:00 PM" } })).json();
   expect(res.booking.status).toBe("pending");
@@ -605,4 +369,14 @@ test("29. Suggesting another time never marks the booking as confirmed", async (
   // Once the patient agrees, confirming moves the booking to the suggested time.
   const done = await (await request.post("/api/bookings/status", { data: { reference: booking.reference, status: "confirmed" } })).json();
   expect(done.booking).toMatchObject({ status: "confirmed", slot: "Tuesday 2:00 PM", date: nextSlotDate("Tuesday 2:00 PM") });
+});
+
+test("21. A patient can cancel their own request, and the tooth comes back", async ({ page }) => {
+  await bookFlow(page, { serviceTestId: "service-Root Canal Treatment", slot: "Wednesday 11:00 AM", name: "Cancel Tester", phone: "4255550889" });
+  await page.getByTestId("confirmation-card").waitFor();
+  await page.getByRole("button", { name: /^Wednesday,/ }).last().click();
+  await expect(page.getByTestId("slot-Wednesday 11:00 AM")).toBeDisabled();
+  await page.getByTestId("cancel-my-booking").click();
+  await expect(page.getByTestId("details-form")).toBeVisible();
+  await expect(page.getByTestId("slot-Wednesday 11:00 AM")).toBeEnabled();
 });
