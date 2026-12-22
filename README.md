@@ -12,7 +12,7 @@ The defaults are the **verified facts about All Smiles Dentistry**
 dentistrylakestevens.com):
 
 - **Address:** 9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA
-- **Phone:** 425-842-7127 (the clinic's own website — Google Maps shows a
+- **Phone:** 425-335-1111 (the clinic's own website — Google Maps shows a
   different number, +1 425-400-2789; the conflict is unresolved, so only
   the website number is shown) · **Email:** info@dentistrylakestevens.com
 - **Hours:** Mon–Thu 8 AM–5 PM, Fri–Sun Closed — the header badge is

@@ -98,7 +98,21 @@ export function isDayOpen(hours: OpenHours, weekday: number): boolean {
 
 export type OpenStatus = { open: boolean; label: string };
 
-export function openStatus(hoursText: string, now: Date = new Date()): OpenStatus | null {
+// The clinic's own time zone. Patients (and the server) can be anywhere, so
+// open/closed must never be computed from the viewer's local clock.
+export const CLINIC_TIME_ZONE = "America/Los_Angeles";
+
+// A Date whose LOCAL fields (getDay, getHours...) read as clinic wall time.
+export function clinicNow(at: Date = new Date()): Date {
+  const p: Record<string, number> = {};
+  for (const { type, value } of new Intl.DateTimeFormat("en-US", {
+    timeZone: CLINIC_TIME_ZONE, hourCycle: "h23",
+    year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+  }).formatToParts(at)) p[type] = Number(value);
+  return new Date(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+export function openStatus(hoursText: string, now: Date = clinicNow()): OpenStatus | null {
   const hours = parseHours(hoursText);
   if (!hours) return null;
   const today = now.getDay();

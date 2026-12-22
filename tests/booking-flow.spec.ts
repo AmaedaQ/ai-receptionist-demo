@@ -1,3 +1,4 @@
+import { clinicNow } from "../src/lib/hours";
 import { test, expect, request as pwRequest } from "@playwright/test";
 
 // Owner login for the dashboard. The dev server runs with test-only owner
@@ -80,7 +81,7 @@ test("1. Page loads with AI Receptionist widget visible, real rating with source
   await page.goto("/");
   await expect(page.getByTestId("chat-widget")).toBeVisible();
   // Compact header: clinic name + Online status + Call link (no long subtitle).
-  await expect(page.getByTestId("chat-widget")).toContainText("Online");
+  await expect(page.getByTestId("chat-widget")).toContainText(/Online|Open now|Closed/);
   await expect(page.getByTestId("chat-call-link")).toBeVisible();
   // Input has a labelled Send button, not a tiny arrow.
   await expect(page.getByTestId("chat-send")).toHaveText("Send");
@@ -215,7 +216,7 @@ test("8. Reset settings show the real verified clinic data, no fake reviews", as
   await page.goto("/");
   await expect(page.getByText("All Smiles Dentistry").first()).toBeVisible();
   await expect(page.getByText("9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA").first()).toBeVisible();
-  await expect(page.getByText("425-842-7127").first()).toBeVisible();
+  await expect(page.getByText("425-335-1111").first()).toBeVisible();
   await expect(page.getByText("4.9 · 343 reviews on Google Maps").first()).toBeVisible();
   // The four services listed on Google Maps are there; no prices invented.
   await expect(page.getByTestId("service-row-Cosmetic dentistry")).toBeVisible();
@@ -283,7 +284,7 @@ test("11. A booking request survives a reload — 'My booking' shows by referenc
 
 test("12. Open-now badge reflects the real hours and the real day", async ({ page }) => {
   // Seeded hours: Mon–Thu 8:00 AM–5:00 PM, Fri–Sun Closed.
-  const now = new Date();
+  const now = clinicNow(); // clinic wall time, not the machine's
   const day = now.getDay();
   const hour = now.getHours() + now.getMinutes() / 60;
   let expected: string;

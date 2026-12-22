@@ -1,10 +1,10 @@
 // Clinic settings — the ONLY source of clinic facts in the app.
 //
 // Defaults are the VERIFIED facts about All Smiles Dentistry (checked
-// 5 Dec 2026 on Google Maps and on the clinic's own website
+// 5 Dec 2026, phone re-checked 22 Dec 2026, on Google Maps and on the clinic's own website
 // dentistrylakestevens.com):
 //   - Address: 9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA
-//   - Phone: 425-842-7127 — the clinic's OWN website (primary). Google
+//   - Phone: 425-335-1111 — the clinic's OWN website (primary). Google
 //     Maps shows a different number (+1 425-400-2789); that conflict is
 //     unresolved, so only the website number is shown.
 //   - Email: info@dentistrylakestevens.com (clinic website)
@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
   businessName: "All Smiles Dentistry",
   tagline: "",
   ownerName: "",
-  phone: "425-842-7127",
+  phone: "425-335-1111",
   email: "info@dentistrylakestevens.com",
   address: "9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA",
   hours: "Mon–Thu 8 AM–5 PM · Fri–Sun Closed",

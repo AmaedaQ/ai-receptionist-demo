@@ -4,7 +4,7 @@ import "./fonts-inter.css";
 import "./fonts-fraunces.css";
 import "./fonts-fraunces-italic.css";
 
-export const metadata: Metadata = { title: "AI Receptionist — Book an appointment online", description: "Book an appointment online with the clinic's AI receptionist." };
+export const metadata: Metadata = { title: "AI Receptionist — Book an appointment online", description: "Book an appointment online with the clinic's AI receptionist.", robots: { index: false, follow: false } };
 
 // Runs before first paint: applies the saved theme (or the OS preference)
 // so the page never flashes the wrong colour scheme.

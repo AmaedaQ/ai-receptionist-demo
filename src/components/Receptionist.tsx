@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { clientConfig } from "@/config/clientConfig";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { ClinicService, ClinicSettings } from "@/lib/settings";
-import { isDayOpen, openStatus, parseHours } from "@/lib/hours";
+import { clinicNow, isDayOpen, openStatus, parseHours } from "@/lib/hours";
 
 // Rating is shown only as a sourced fact: "4.9 · 343 reviews on Google Maps".
 // (Kept client-side: src/lib/settings.ts imports the server store.)
@@ -70,9 +70,9 @@ function ServiceRow({ service, testId, compact, inlineDetail, onSelect }: {
     </button>
   );
 }
-export default function Receptionist({ view }: { view: "home" | "owner" }) {
-  const [settings, setSettings] = useState<ClinicSettings>(EMPTY_SETTINGS);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
+export default function Receptionist({ view, initialSettings }: { view: "home" | "owner"; initialSettings?: ClinicSettings }) {
+  const [settings, setSettings] = useState<ClinicSettings>(initialSettings ?? EMPTY_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(Boolean(initialSettings));
   const [messages, setMessages] = useState<Msg[]>([
     { role: "bot", text: "Hi! I can help you request an appointment in under a minute. How can I help?" },
   ]);
@@ -497,7 +497,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
   // guess which days are closed. ---
   const slotDays = useMemo(() => {
     const groups: { day: string; date: Date; slots: string[] }[] = [];
-    const now = new Date();
+    const now = clinicNow();
     const hours = parseHours(settings.hours);
     for (const s of settings.availableSlots) {
       const { day } = slotParts(s);
@@ -584,6 +584,9 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
   return (
     <main id="top" className="min-h-screen bg-mint-bg pb-24 text-[15px] leading-relaxed text-mint-text transition-colors dark:bg-[#171715] dark:text-[#F5F4F2] lg:pb-8" style={{ "--brand": clientConfig.primaryColor } as unknown as CSSProperties}>
       <a href="#chat-widget" className="skip-link">Skip to chat</a>
+      <p data-testid="demo-notice" className="bg-[#262626] px-4 py-1.5 text-center text-[13px] font-medium text-white">
+        Concept demo, not the clinic&apos;s website. Requests don&apos;t reach the clinic.
+      </p>
 
       {/* Utility bar — only facts the owner entered (or verified defaults):
           real hours + real open/closed status from the real clock. */}
@@ -650,7 +653,7 @@ export default function Receptionist({ view }: { view: "home" | "owner" }) {
             scrolls to use the chat: header + chips + message log (flex-1,
             internal scroll) + input pinned at the panel bottom. Height is
             dvh-based so mobile browser chrome never crops it. */}
-        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-19rem)] min-h-[380px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[min(620px,calc(100dvh-10rem))] lg:sticky lg:top-24 lg:h-[calc(100dvh-9.5rem)]">
+        <section id="chat-widget" data-testid="chat-widget" aria-label="AI assistant chat" className="hero-chat flex h-[calc(100dvh-21.75rem)] min-h-[360px] flex-col overflow-hidden rounded-[20px] border border-mint-border bg-white shadow-lift dark:bg-[#232120] sm:h-[min(620px,calc(100dvh-12.5rem))] lg:sticky lg:top-24 lg:h-[calc(100dvh-11.5rem)]">
           {/* Compact header: clinic name, Online status + real open/closed
               status, and a Call link that is always visible (no more
               "Prefer to talk?" line cut off at the panel bottom). */}
