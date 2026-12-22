@@ -1,24 +1,7 @@
-// Clinic settings — the ONLY source of clinic facts in the app.
+// Clinic settings: the only source of clinic facts in the app.
 //
-// The public demo starts with an invented clinic. Setting CLINIC_PRESET=all-smiles (a private
-// pitch deployment only) starts with the VERIFIED facts about All Smiles Dentistry (checked
-// 5 Dec 2026, phone re-checked 22 Dec 2026, on Google Maps and on the clinic's own website
-// dentistrylakestevens.com):
-//   - Address: 9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA
-//   - Phone: 425-335-1111 — the clinic's OWN website (primary). Google
-//     Maps shows a different number (+1 425-400-2789); that conflict is
-//     unresolved, so only the website number is shown.
-//   - Email: info@dentistrylakestevens.com (clinic website)
-//   - Hours: Mon–Thu 8 AM–5 PM, Fri–Sun Closed
-//   - Rating: 4.9 stars, 343 reviews, source Google Maps (shown WITH source)
-//   - Services: the four offerings listed on Google Maps (names only —
-//     no prices or durations were published anywhere, so none are set)
-//   - Slots: the app's bookable times (Mon–Thu), owner-editable; these are
-//     the times the app offers, not a published clinic timetable.
-// Everything else (owner name, tagline, prices, durations, reviews) is
-// blank until the owner enters it. The owner can change every default in
-// the Owner Dashboard. The app must never present a service, price, rating
-// or review that is not in these settings.
+// The demo starts with an invented clinic. The owner can change everything from the
+// dashboard. The app must never show a service, price, rating or review that is not here.
 import { readValue, writeValue } from "./store";
 
 export type ClinicService = {
@@ -45,22 +28,17 @@ export type ClinicSettings = {
   availableSlots: string[]; // e.g. "Monday 9:00 AM"
 };
 
-const ALL_SMILES: ClinicSettings = {
-  businessName: "All Smiles Dentistry",
-  tagline: "",
+export const DEFAULT_SETTINGS: ClinicSettings = {
+  businessName: "Marrow Bay Dental",
+  tagline: "An invented clinic, built as a demo",
   ownerName: "",
-  phone: "425-335-1111",
-  email: "info@dentistrylakestevens.com",
-  address: "9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA",
   hours: "Mon–Thu 8 AM–5 PM · Fri–Sun Closed",
-  rating: "4.9",
-  reviewCount: "343",
-  ratingSource: "Google Maps",
+  phone: "", email: "", address: "", rating: "", reviewCount: "", ratingSource: "",
   services: [
-    { id: "svc_cosmetic", name: "Cosmetic dentistry", category: "General", duration: "", price: "", blurb: "" },
-    { id: "svc_emergency", name: "Emergency services", category: "Urgent", duration: "", price: "", blurb: "" },
-    { id: "svc_pediatric", name: "Pediatric care", category: "General", duration: "", price: "", blurb: "" },
-    { id: "svc_sedation", name: "Sedation dentistry", category: "General", duration: "", price: "", blurb: "" },
+    { id: "svc_checkup", name: "Check-up and cleaning", category: "Routine", duration: "45 mins", price: "", blurb: "Exam, clean and polish" },
+    { id: "svc_emergency", name: "Emergency visit", category: "Urgent", duration: "30 mins", price: "", blurb: "Pain, swelling or a broken tooth" },
+    { id: "svc_whitening", name: "Teeth whitening", category: "Cosmetic", duration: "60 mins", price: "", blurb: "In-clinic whitening" },
+    { id: "svc_implant", name: "Implant consultation", category: "Consultation", duration: "30 mins", price: "", blurb: "Talk through your options" },
   ],
   availableSlots: [
     "Monday 9:00 AM", "Monday 10:00 AM", "Monday 11:00 AM", "Monday 1:00 PM", "Monday 2:00 PM", "Monday 3:00 PM", "Monday 4:00 PM",
@@ -69,21 +47,6 @@ const ALL_SMILES: ClinicSettings = {
     "Thursday 9:00 AM", "Thursday 10:00 AM", "Thursday 11:00 AM", "Thursday 1:00 PM", "Thursday 2:00 PM", "Thursday 3:00 PM", "Thursday 4:00 PM",
   ],
 };
-
-const SAMPLE_CLINIC: ClinicSettings = {
-  ...ALL_SMILES,
-  businessName: "Marrow Bay Dental",
-  tagline: "An invented clinic, built as a demo",
-  phone: "", email: "", address: "", rating: "", reviewCount: "", ratingSource: "",
-  services: [
-    { id: "svc_checkup", name: "Check-up and cleaning", category: "Routine", duration: "45 mins", price: "", blurb: "Exam, clean and polish" },
-    { id: "svc_emergency", name: "Emergency visit", category: "Urgent", duration: "30 mins", price: "", blurb: "Pain, swelling or a broken tooth" },
-    { id: "svc_whitening", name: "Teeth whitening", category: "Cosmetic", duration: "60 mins", price: "", blurb: "In-clinic whitening" },
-    { id: "svc_implant", name: "Implant consultation", category: "Consultation", duration: "30 mins", price: "", blurb: "Talk through your options" },
-  ],
-};
-
-export const DEFAULT_SETTINGS: ClinicSettings = process.env.CLINIC_PRESET === "all-smiles" ? ALL_SMILES : SAMPLE_CLINIC;
 
 const KEY = "settings";
 

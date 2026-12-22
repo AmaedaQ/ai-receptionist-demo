@@ -5,6 +5,8 @@ bottom teeth are times, and the one you pick turns gold.
 
 **Live:** https://amaeda.vercel.app/demos/clinic (this copy keeps requests in your own browser)
 
+![A patient picks a tooth, sends a request, and reception confirms it](docs/demo.gif)
+
 The clinic is **invented**. The demo is hidden from search engines, and visitors are
 asked not to enter real details.
 
@@ -41,7 +43,6 @@ the script in `scripts/`.
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Saves requests permanently. Without them, storage is temporary |
 | `RESEND_API_KEY`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM` | Emails the clinic about each request |
 | `GEMINI_API_KEY` or `OPENAI_API_KEY` | Smarter answers to questions |
-| `CLINIC_PRESET=all-smiles` | Private pitch version with one real clinic's published details |
 
 ## Built with
 

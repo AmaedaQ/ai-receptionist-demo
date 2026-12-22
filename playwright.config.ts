@@ -19,8 +19,7 @@ export default defineConfig({
     reuseExistingServer: false, // must start fresh so the test owner env vars apply
     timeout: 120000,
     env: {
-      CLINIC_PRESET: "all-smiles", // test 8 checks the verified clinic data
-      OWNER_EMAIL: "owner@allsmiles.test",
+      OWNER_EMAIL: "owner@clinic.test",
       OWNER_PASSWORD_HASH: TEST_OWNER_HASH,
       OWNER_SESSION_SECRET: "test-only-session-secret",
     },

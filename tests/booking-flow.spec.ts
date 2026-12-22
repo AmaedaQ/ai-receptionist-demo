@@ -2,10 +2,9 @@ import { clinicNow, nextSlotDate } from "../src/lib/hours";
 import { test, expect, request as pwRequest } from "@playwright/test";
 
 // Owner login for the dashboard. The dev server runs with test-only owner
-// credentials (see playwright.config.ts): owner@allsmiles.test / owner-test-pass.
+// credentials (see playwright.config.ts): owner@clinic.test / owner-test-pass.
 //
-// NOTE: the app ships with VERIFIED clinic defaults (All Smiles Dentistry:
-// real address, website phone, hours, Google Maps rating). These tests
+// NOTE: the app ships with an invented sample clinic. These tests
 // seed test-only values through the owner settings API before each test,
 // so the booking flow can run. The seeded names/prices are test fixtures,
 // not app defaults. The booking model is REQUESTS, not confirmed
@@ -13,7 +12,7 @@ import { test, expect, request as pwRequest } from "@playwright/test";
 // confirms it in /owner after calling the patient.
 async function loginAsOwner(request: any) {
   const res = await request.post("/api/auth/login", {
-    data: { email: "owner@allsmiles.test", password: "owner-test-pass" },
+    data: { email: "owner@clinic.test", password: "owner-test-pass" },
   });
   expect(res.status()).toBe(200);
 }
@@ -27,14 +26,15 @@ async function seedSettings(request: any) {
       hours: "Mon–Thu: 8:00 AM – 5:00 PM | Fri–Sun: Closed",
       phone: "4255550100",
       address: "1 Test Street",
+      rating: "4.7", reviewCount: "120", ratingSource: "Google Maps",
     },
   });
   expect(put.status()).toBe(200);
-  // The reset restores the verified defaults (4 real services) — remove
+  // The reset restores the sample clinic (4 services) — remove
   // them first so the fixture is exactly the 4 test services below.
   // Otherwise the picker/idle list holds 8 rows and "all 4 visible"
   // assertions measure the wrong rows.
-  for (const id of ["svc_cosmetic", "svc_emergency", "svc_pediatric", "svc_sedation"]) {
+  for (const id of ["svc_checkup", "svc_emergency", "svc_whitening", "svc_implant"]) {
     const del = await request.delete(`/api/settings/services?id=${id}`);
     expect(del.status()).toBe(200);
   }
@@ -47,7 +47,7 @@ async function seedSettings(request: any) {
     const r = await request.post("/api/settings/services", { data: svc });
     expect(r.status()).toBe(201);
   }
-  // Reset restores the verified defaults, which already include the 28
+  // Reset restores the sample clinic, which already include the 28
   // Mon–Thu hourly slots — so a seed slot that is already there is fine.
   // (The duplicate check on the endpoint itself is still correct behaviour.)
   for (const slot of ["Monday 9:00 AM", "Monday 11:30 AM", "Tuesday 2:00 PM", "Wednesday 10:00 AM", "Thursday 3:30 PM"]) {
@@ -77,7 +77,7 @@ test("1. The smile calendar loads with the clinic's rating and source, and no in
   await page.goto("/");
   await expect(page.getByTestId("slot-picker").getByRole("group", { name: "Day" }).getByRole("button").first()).toBeVisible();
   await expect(page.getByTestId("chat-call-link")).toBeVisible();
-  await expect(page.getByText("4.9 · 343 reviews on Google Maps")).toBeVisible();
+  await expect(page.getByText("4.7 · 120 reviews on Google Maps")).toBeVisible();
   for (const fake of ["900+ patients", "What patients say", "Sarah J.", "POPULAR RIGHT NOW", "5 slots left"]) await expect(page.getByText(fake)).toHaveCount(0);
 });
 
@@ -108,7 +108,7 @@ test("3. Full booking-request flow: reference ID, pending status, owner can conf
   expect(ref).toMatch(/^BK-[A-Z0-9]{6}$/);
   // Owner dashboard is its own route (/owner) behind sign-in.
   await page.goto("/owner");
-  await page.getByTestId("owner-email").fill("owner@allsmiles.test");
+  await page.getByTestId("owner-email").fill("owner@clinic.test");
   await page.getByTestId("owner-password").fill("owner-test-pass");
   await page.getByTestId("owner-login").click();
   const dashboard = page.getByTestId("owner-dashboard");
@@ -146,7 +146,7 @@ test("5. Clicking 'Clear all bookings' clears test requests cleanly", async ({ p
   });
   expect(created.status()).toBe(201);
   await page.goto("/owner");
-  await page.getByTestId("owner-email").fill("owner@allsmiles.test");
+  await page.getByTestId("owner-email").fill("owner@clinic.test");
   await page.getByTestId("owner-password").fill("owner-test-pass");
   await page.getByTestId("owner-login").click();
   await expect(page.getByTestId("owner-dashboard")).toContainText("Reset Tester");
@@ -166,7 +166,7 @@ test("6. Bookings list and reset reject unauthenticated requests", async ({ requ
   const del = await fresh.delete("/api/bookings");
   expect(del.status()).toBe(401);
   const badLogin = await fresh.post("/api/auth/login", {
-    data: { email: "owner@allsmiles.test", password: "wrong-password" },
+    data: { email: "owner@clinic.test", password: "wrong-password" },
   });
   expect(badLogin.status()).toBe(401);
   // Settings writes also reject unauthenticated requests.
@@ -181,7 +181,7 @@ test("6. Bookings list and reset reject unauthenticated requests", async ({ requ
 
 test("7. Owner can add a service from the dashboard and it appears publicly", async ({ page }) => {
   await page.goto("/owner");
-  await page.getByTestId("owner-email").fill("owner@allsmiles.test");
+  await page.getByTestId("owner-email").fill("owner@clinic.test");
   await page.getByTestId("owner-password").fill("owner-test-pass");
   await page.getByTestId("owner-login").click();
   await page.getByTestId("settings-toggle").click();
@@ -195,17 +195,15 @@ test("7. Owner can add a service from the dashboard and it appears publicly", as
   await expect(page.getByTestId("service-row-Teeth Whitening")).toContainText("$150");
 });
 
-test("8. Reset settings show the real verified clinic data, no fake reviews", async ({ page, request }) => {
+test("8. Reset settings show the invented clinic, no fake reviews", async ({ page, request }) => {
   await request.delete("/api/settings");
   await request.delete("/api/bookings");
   await page.goto("/");
-  await expect(page.getByText("All Smiles Dentistry").first()).toBeVisible();
-  await expect(page.getByText("9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA").first()).toBeVisible();
-  await expect(page.getByText("425-335-1111").first()).toBeVisible();
-  await expect(page.getByText("4.9 · 343 reviews on Google Maps").first()).toBeVisible();
-  // The four services listed on Google Maps are there; no prices invented.
-  await expect(page.getByTestId("service-row-Cosmetic dentistry")).toBeVisible();
-  await expect(page.getByTestId("service-row-Emergency services")).toBeVisible();
+  await expect(page.getByText("Marrow Bay Dental").first()).toBeVisible();
+  // An invented clinic has no rating, address or phone to show.
+  await expect(page.getByText(/reviews on Google Maps/)).toHaveCount(0);
+  await expect(page.getByTestId("service-row-Check-up and cleaning")).toBeVisible();
+  await expect(page.getByTestId("service-row-Emergency visit")).toBeVisible();
   // No invented reviews or patient counts anywhere.
   await expect(page.getByText("Sarah J.")).toHaveCount(0);
   await expect(page.getByText("What patients say")).toHaveCount(0);

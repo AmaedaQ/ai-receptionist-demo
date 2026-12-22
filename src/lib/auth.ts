@@ -1,6 +1,6 @@
 // Owner auth for the receptionist dashboard.
 // Credentials come ONLY from env vars — never from code or the repo:
-//   OWNER_EMAIL            e.g. owner@allsmilesdentistry.com
+//   OWNER_EMAIL            e.g. owner@yourclinic.com
 //   OWNER_PASSWORD_HASH    scrypt hash, format: scrypt$<saltHex>$<hashHex>
 //                          generate with: node scripts/hash-password.mjs
 //   OWNER_SESSION_SECRET   long random string used to sign session cookies
