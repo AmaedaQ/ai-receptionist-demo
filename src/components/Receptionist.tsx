@@ -4,7 +4,8 @@ import type { CSSProperties } from "react";
 import { clientConfig } from "@/config/clientConfig";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { ClinicService, ClinicSettings } from "@/lib/settings";
-import { clinicNow, isDayOpen, openStatus, parseHours } from "@/lib/hours";
+import OwnerBoard, { type SystemStatus } from "@/components/OwnerBoard";
+import { clinicNow, formatDay, isDayOpen, parseSlot, openStatus, parseHours } from "@/lib/hours";
 
 // Rating is shown only as a sourced fact: "4.9 · 343 reviews on Google Maps".
 // (Kept client-side: src/lib/settings.ts imports the server store.)
@@ -13,9 +14,9 @@ function ratingLine(s: ClinicSettings): string | null {
   return `★ ${s.rating} · ${s.reviewCount} reviews on ${s.ratingSource}`;
 }
 
-type Booking = { id: string; reference: string; cancelToken: string; status: "pending" | "confirmed" | "declined"; proposedSlot?: string; service: string; slot: string; name: string; phone: string; createdAt: string; smsLogs: { to: string; recipient: string; body: string; at: string; simulated: boolean }[] };
+type Booking = { id: string; reference: string; cancelToken: string; status: "pending" | "confirmed" | "declined"; proposedSlot?: string; service: string; slot: string; date?: string; name: string; phone: string; createdAt: string; smsLogs: { to: string; recipient: string; body: string; at: string; simulated: boolean }[] };
 // What the lookup endpoint returns — service/slot/status only, NEVER name/phone.
-type MyBooking = { reference: string; service: string; slot: string; status: "pending" | "confirmed" | "declined"; proposedSlot?: string | null; createdAt: string };
+type MyBooking = { reference: string; service: string; slot: string; date?: string; status: "pending" | "confirmed" | "declined"; proposedSlot?: string | null; createdAt: string };
 type Msg = { role: "user" | "bot"; text: string };
 type Step = "idle" | "service" | "slot" | "details" | "done";
 
@@ -134,7 +135,6 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
   }, []);
   useEffect(() => { loadSettings(); }, [loadSettings]);
 
-  const bookedSlots = bookings.map(b => b.slot);
   const [takenSlots, setTakenSlots] = useState<string[]>([]);
   const loadTakenSlots = useCallback(async () => {
     try {
@@ -145,7 +145,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
     } catch { /* slots stay selectable — booking API still guards double-booking */ }
   }, []);
   useEffect(() => { loadTakenSlots(); }, [loadTakenSlots]);
-  const allTakenSlots = Array.from(new Set([...bookedSlots, ...takenSlots]));
+  const allTakenSlots = takenSlots;
   const loadBookings = useCallback(async () => {
     setLoadingBookings(true);
     setLoadError("");
@@ -296,11 +296,15 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
   // Owner confirms/declines a request (after calling the patient), and can
   // suggest another time. Requests start "pending" — never confirmed by
   // the app itself.
-  const [proposeFor, setProposeFor] = useState("");
-  const [proposeTime, setProposeTime] = useState("");
-  async function setBookingStatus(reference: string, status: "confirmed" | "declined", proposedSlot?: string) {
+  const [system, setSystem] = useState<SystemStatus | null>(null);
+  useEffect(() => {
+    if (!authed) return;
+    fetch("/api/system").then(r => (r.ok ? r.json() : null)).then(setSystem).catch(() => { /* status line stays hidden */ });
+  }, [authed]);
+  async function setBookingStatus(reference: string, status: "pending" | "confirmed" | "declined", proposedSlot?: string) {
     const r = await fetch("/api/bookings/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference, status, proposedSlot: proposedSlot || "" }) });
-    if (r.ok) { setProposeFor(""); setProposeTime(""); await loadBookings(); }
+    if (r.ok) await loadBookings();
+    else setToast((await r.json().catch(() => ({}))).error || "That change could not be saved. Try again.");
   }
 
   function statusPill(status: string): { label: string; cls: string } {
@@ -389,7 +393,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
       // public page never shows the request's name or phone.
       try { localStorage.setItem("myBooking", JSON.stringify({ reference: d.booking.reference, token: d.booking.cancelToken })); } catch { /* ignore */ }
       setMyBookingToken(d.booking.cancelToken);
-      setMyBooking({ reference: d.booking.reference, service: d.booking.service, slot: d.booking.slot, status: d.booking.status || "pending", proposedSlot: d.booking.proposedSlot || null, createdAt: d.booking.createdAt });
+      setMyBooking({ reference: d.booking.reference, service: d.booking.service, slot: d.booking.slot, date: d.booking.date, status: d.booking.status || "pending", proposedSlot: d.booking.proposedSlot || null, createdAt: d.booking.createdAt });
       setToast("Request received — the clinic will call you to confirm");
       await loadTakenSlots();
       botSay(`Request received! The clinic will call you to confirm your time for ${service} on ${slot}. Your reference is ${d.booking.reference} — save it to find or cancel your request.`);
@@ -482,11 +486,6 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
   }
 
   const currentStep = stepIndex(step);
-  const today = new Date().toDateString();
-  const bookedToday = bookings.filter(b => new Date(b.createdAt).toDateString() === today).length;
-  const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const bookedWeek = bookings.filter(b => new Date(b.createdAt).getTime() >= weekStart).length;
-  const pendingCount = bookings.filter(b => (b.status || "pending") === "pending").length;
 
   // --- Calendar: group the owner's slots by weekday, each with its next
   // real calendar date, so the slot step is a date strip + time chips.
@@ -499,20 +498,28 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
     const groups: { day: string; date: Date; slots: string[] }[] = [];
     const now = clinicNow();
     const hours = parseHours(settings.hours);
-    for (const s of settings.availableSlots) {
+    const minutesNow = now.getHours() * 60 + now.getMinutes();
+    const at = (x: string) => parseSlot(x)?.minutes ?? 0;
+    const sorted = [...settings.availableSlots].sort((a, b) => at(a) - at(b));
+    for (const s of sorted) {
       const { day } = slotParts(s);
       if (hours && !isDayOpen(hours, WEEKDAYS.indexOf(day))) continue;
       let g = groups.find(x => x.day === day);
       if (!g) {
-        const diff = (WEEKDAYS.indexOf(day) - now.getDay() + 7) % 7;
+        let diff = (WEEKDAYS.indexOf(day) - now.getDay() + 7) % 7;
+        // Every time today has passed, so this day means next week.
+        if (diff === 0 && sorted.every(x => slotParts(x).day !== day || at(x) <= minutesNow)) diff = 7;
         const date = new Date(now);
         date.setDate(now.getDate() + diff);
         g = { day, date, slots: [] };
         groups.push(g);
       }
+      // Times that have already passed today are not offered.
+      if (g.date.toDateString() === now.toDateString() && at(s) <= minutesNow) continue;
       g.slots.push(s);
     }
-    return groups;
+    // Soonest day first.
+    return groups.sort((a, b) => a.date.getTime() - b.date.getTime());
   }, [settings.availableSlots, settings.hours]);
 
   // Default (and re-pick) the selected day: first day with a free slot.
@@ -605,11 +612,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
               <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-bold text-white shadow-sm" style={{ background: clientConfig.primaryColor }}>🦷</span>
               <span className="min-w-0">
                 <span className="block truncate font-display text-[17px] font-semibold leading-tight sm:text-[21px]">{clinicName}</span>
-                {settings.tagline ? (
-                  <span className="hidden truncate text-xs text-mint-muted sm:block">{settings.tagline}</span>
-                ) : (
-                  <span className="hidden truncate text-xs text-mint-muted sm:block">Family Dentistry · Lake Stevens, WA</span>
-                )}
+                {settings.tagline && <span className="hidden truncate text-xs text-mint-muted sm:block">{settings.tagline}</span>}
               </span>
             </a>
           </div>
@@ -806,7 +809,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
                   <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-base font-bold text-white" style={{ background: clientConfig.primaryColor }}>✓</span>
                   <span className="font-display text-[18px] font-semibold text-[#B85C14] dark:text-orange-300">Request received</span>
                 </div>
-                <div className="mt-3 leading-relaxed"><strong>{confirmed.service}</strong><br />{confirmed.slot}<br />{clinicName}</div>
+                <div className="mt-3 leading-relaxed"><strong>{confirmed.service}</strong><br />{confirmed.slot}{confirmed.date && <span className="text-mint-muted"> · {formatDay(confirmed.date)}</span>}<br />{clinicName}</div>
                 <p className="mt-2 leading-relaxed">The clinic will call you to confirm your time.</p>
                 <p className="mt-3 flex flex-wrap items-center gap-2 font-semibold">Reference ID: <span data-testid="booking-reference" className="rounded-lg bg-white/80 px-2 py-1 font-mono tracking-wide dark:bg-black/20">{confirmed.reference}</span>
                   <button type="button" onClick={() => { try { navigator.clipboard?.writeText(confirmed.reference); } catch { /* clipboard unavailable */ } setToast("Reference copied"); }} className="rounded-full border border-mint-border bg-white px-3 py-1 text-xs font-bold uppercase tracking-wide transition hover:border-brand dark:bg-[#232120]">Copy</button>
@@ -849,7 +852,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-mint-muted">Your booking</div>
                   <div className="mt-1.5 font-display text-[19px] font-semibold leading-snug">{myBooking.service}</div>
-                  <div className="mt-0.5 text-sm text-mint-muted">{myBooking.slot} · {clinicName}</div>
+                  <div className="mt-0.5 text-sm text-mint-muted">{myBooking.slot}{myBooking.date ? ` (${formatDay(myBooking.date)})` : ""} · {clinicName}</div>
                   <div className="mt-1.5 text-sm text-mint-muted">Reference: <span className="font-mono font-semibold tracking-wide text-mint-text dark:text-white">{myBooking.reference}</span></div>
                   {myBooking.proposedSlot && <div className="mt-0.5 text-sm">Clinic suggested another time: <span className="font-semibold">{myBooking.proposedSlot}</span></div>}
                 </div>
@@ -943,7 +946,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
             <label htmlFor="lookup-ref" className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-dark dark:text-orange-300">Find my booking</label>
             <p className="mt-1.5 text-sm leading-relaxed text-mint-muted">Sent a booking request before? Enter your reference to see it here — no name or phone is ever shown publicly.</p>
             <div className="mt-3 flex gap-2">
-              <input id="lookup-ref" data-testid="lookup-ref" value={lookupRef} onChange={e => setLookupRef(e.target.value.toUpperCase())} placeholder="e.g. ASM-K7Q2X9" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-3 font-mono text-sm uppercase tracking-wide transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 dark:border-white/15 dark:bg-[#171715]" />
+              <input id="lookup-ref" data-testid="lookup-ref" value={lookupRef} onChange={e => setLookupRef(e.target.value.toUpperCase())} placeholder="e.g. BK-K7Q2X9" autoComplete="off" className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-4 py-3 font-mono text-sm uppercase tracking-wide transition focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 dark:border-white/15 dark:bg-[#171715]" />
               <button data-testid="lookup-submit" type="submit" className="shrink-0 rounded-full px-6 py-3 text-sm font-bold uppercase tracking-wide text-white shadow-sm transition duration-200 hover:brightness-110" style={{ background: clientConfig.primaryColor }}>Find</button>
             </div>
             {lookupMsg && <p role="alert" className="mt-2.5 text-sm font-medium text-red-600 dark:text-red-400">{lookupMsg}</p>}
@@ -959,8 +962,8 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
       <section id="dashboard" aria-labelledby="dashboard-heading" data-testid="owner-dashboard" className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-dark dark:text-orange-300">Private · Owner only</p>
-            <h2 id="dashboard-heading" className="mt-1 font-display text-[28px] font-semibold leading-tight sm:text-3xl">Owner Dashboard — Live Feed</h2>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-dark dark:text-orange-300">Owner dashboard</p>
+            <h2 id="dashboard-heading" className="mt-1 font-display text-[28px] font-semibold leading-tight sm:text-3xl">Today at the clinic</h2>
           </div>
           {authed && <button onClick={handleLogout} className="rounded-full border border-mint-border bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:border-brand dark:bg-transparent">Sign out</button>}
         </div>
@@ -988,24 +991,23 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
           </div>
         ) : (
           <>
-            <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              {[
-                { label: "Requests today", value: bookedToday, delta: "live" },
-                { label: "Requests this week", value: bookedWeek, delta: "last 7 days" },
-                { label: "Pending confirmation", value: pendingCount, delta: `of ${bookings.length} requests` },
-              ].map(k => (
-                <div key={k.label} className="rounded-3xl border border-mint-border bg-white p-6 shadow-card dark:bg-[#232120]">
-                  <div className="font-display text-[38px] font-semibold leading-none">{k.value}</div>
-                  <div className="mt-2 text-[11px] font-bold uppercase tracking-[0.12em] text-mint-muted">{k.label}</div>
-                  <div className="mt-1 text-xs text-mint-muted">{k.delta}</div>
-                </div>
-              ))}
-            </div>
+            <OwnerBoard
+              bookings={bookings}
+              clinicName={clinicName}
+              slots={settings.availableSlots}
+              system={system}
+              loading={loadingBookings}
+              error={loadError}
+              onRetry={loadBookings}
+              onStatus={setBookingStatus}
+              onCancel={cancelOwnerBooking}
+              onClear={resetDemo}
+            />
 
             {/* Clinic settings — the owner enters every fact the public page
                 shows. Nothing is pre-filled with a real clinic's details. */}
-            <div className="mt-6 rounded-3xl border border-mint-border bg-white p-6 shadow-card sm:p-8 dark:bg-[#232120]" data-testid="clinic-settings">
-              <h3 className="font-display text-[22px] font-semibold">Clinic settings</h3>
+            <details className="group mt-8 rounded-3xl border border-mint-border bg-white p-6 shadow-card sm:p-8 dark:bg-[#232120]" data-testid="clinic-settings">
+              <summary data-testid="settings-toggle" className="flex cursor-pointer list-none items-center justify-between font-display text-[22px] font-semibold">Clinic settings<span aria-hidden="true" className="text-2xl text-brand-dark transition-transform group-open:rotate-45 dark:text-orange-300">+</span></summary>
               <p className="mt-1 text-sm leading-relaxed text-mint-muted">Everything the public page shows comes from here. Leave a field blank and it stays hidden — nothing is invented.</p>
               {settingsMsg && <p role="status" className="mt-3 rounded-xl border border-mint-border bg-mint-bg p-3 text-sm dark:bg-slate-900">{settingsMsg}</p>}
               <form onSubmit={saveClinic} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1082,74 +1084,8 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
                 ))}
                 {settings.availableSlots.length === 0 && <li className="text-sm text-mint-muted">No slots yet.</li>}
               </ul>
-            </div>
+            </details>
 
-            <div className="mt-6 rounded-3xl border border-mint-border bg-white p-6 shadow-card sm:p-8 dark:bg-[#232120]">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-[22px] font-semibold">Bookings</h3>
-                <span className="flex items-center gap-1.5 rounded-full bg-green-500/15 px-2.5 py-1 text-xs font-semibold text-green-700 dark:text-green-300"><span className="h-1.5 w-1.5 rounded-full bg-green-500 dot-live" aria-hidden="true" />Live</span>
-              </div>
-              <div className="mt-4 space-y-3" data-testid="bookings-feed">
-                {loadingBookings && <div className="space-y-3" aria-label="Loading bookings"><div className="h-20 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" /><div className="h-20 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" /></div>}
-                {!loadingBookings && loadError && (
-                  <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm dark:border-red-500/30 dark:bg-red-500/10">
-                    <p className="text-red-600 dark:text-red-400">{loadError}</p>
-                    <button onClick={loadBookings} className="mt-2 font-semibold underline">Retry</button>
-                  </div>
-                )}
-                {!loadingBookings && !loadError && bookings.length === 0 && (
-                  <div className="py-6 text-center">
-                    <p data-testid="no-bookings" className="text-sm text-mint-muted">No bookings yet — patients book from the home page and bookings appear here instantly.</p>
-                    <a href="/" className="mt-3 inline-block rounded-full px-5 py-2.5 text-sm font-semibold text-white" style={{ background: clientConfig.primaryColor }}>Go to booking page</a>
-                  </div>
-                )}
-                {[...bookings].reverse().map(b => (
-                  <div key={b.id} data-testid="booking-item" className="msg-in flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-mint-border bg-mint-bg/60 p-5 dark:border-white/10 dark:bg-[#171715]">
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-semibold">{b.name} — {b.service}</div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-mint-muted"><span className="rounded-full bg-white px-2.5 py-1 font-semibold text-mint-text shadow-sm dark:bg-[#232120] dark:text-white">{b.slot}</span><span>{b.phone}</span></div>
-                      <div className="mt-1.5 text-xs text-mint-muted">Reference: <span className="font-mono font-semibold tracking-wide text-mint-text dark:text-white">{b.reference || "—"}</span></div>
-                      <span className={`mt-2.5 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusPill(b.status || "pending").cls}`}>{statusPill(b.status || "pending").label}</span>
-                      {b.proposedSlot && <div className="mt-1 text-xs">Suggested another time: <span className="font-semibold">{b.proposedSlot}</span></div>}
-                      {/* Owner actions: confirm/decline the request (after
-                          calling the patient), or suggest another time. */}
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {(b.status || "pending") === "pending" && (
-                          <>
-                            <button onClick={() => setBookingStatus(b.reference, "confirmed")} className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white hover:brightness-110">Confirm</button>
-                            <button onClick={() => setBookingStatus(b.reference, "declined")} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:text-red-400">Decline</button>
-                            {proposeFor === b.id ? (
-                              <>
-                                <input value={proposeTime} onChange={e => setProposeTime(e.target.value)} placeholder="e.g. Tuesday 2:00 PM" aria-label={`Suggest another time for ${b.reference}`} className="w-44 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-white/15 dark:bg-[#171715]" />
-                                <button onClick={() => setBookingStatus(b.reference, "confirmed", proposeTime)} disabled={!proposeTime.trim()} className="rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white disabled:opacity-50" style={{ background: clientConfig.primaryColor }}>Suggest time</button>
-                              </>
-                            ) : (
-                              <button onClick={() => { setProposeFor(b.id); setProposeTime(""); }} className="text-xs font-semibold underline">Suggest another time</button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <div className="mt-3 space-y-2" data-testid="sms-feed">
-                        {b.smsLogs.map((s, i) => (
-                          <div key={i} className="rounded-lg bg-mint-bg p-2.5 text-xs dark:bg-slate-900">
-                            <div className="font-semibold" style={{ color: clientConfig.primaryColor }}>SMS {s.simulated ? "(Simulated — no real text was sent)" : "(Twilio)"} → {s.recipient}</div>
-                            <div className="mt-1">{s.body}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <a href={`sms:${b.phone.replace(/[^0-9]/g, "")}`} className="rounded-full border border-mint-border px-3 py-1.5 text-sm font-semibold hover:bg-mint-bg">Text</a>
-                      <a href={`tel:${b.phone.replace(/[^0-9]/g, "")}`} className="rounded-full border border-mint-border px-3 py-1.5 text-sm font-semibold hover:bg-mint-bg">Call</a>
-                      {b.reference && b.cancelToken && <button onClick={() => cancelOwnerBooking(b.reference, b.cancelToken)} className="rounded-full border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:text-red-400">Cancel</button>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4 flex justify-end">
-                <button data-testid="reset-demo" onClick={resetDemo} className="text-sm font-semibold text-red-600 hover:underline dark:text-red-400">Clear all bookings</button>
-              </div>
-            </div>
           </>
         )}
       </section>
@@ -1160,7 +1096,7 @@ export default function Receptionist({ view, initialSettings }: { view: "home" |
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-8">
             <div>
               <div className="font-display text-[26px] font-semibold leading-tight text-white">{clinicName}</div>
-              <p className="mt-1 text-[13px] text-white/60">Family Dentistry · Lake Stevens, WA</p>
+              {settings.tagline && <p className="mt-1 text-[13px] text-white/60">{settings.tagline}</p>}
             </div>
             {rating && <p className="flex items-center gap-2 text-sm font-semibold text-white"><span aria-hidden="true" className="tracking-wide text-[#E67E22]">★★★★★</span>{rating}</p>}
           </div>

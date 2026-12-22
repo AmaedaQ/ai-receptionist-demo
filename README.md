@@ -5,7 +5,20 @@ online, the owner sees every booking in a protected dashboard.
 
 **Live:** https://ai-receptionist-demo-amaedas-projects.vercel.app/
 
-## Real data — verified, nothing invented
+## Sample clinic by default
+
+The public demo uses an **invented clinic**. Nothing in it belongs to a real practice, and
+requests sent there do not reach anyone. A private pitch deployment can set
+`CLINIC_PRESET=all-smiles` to start with the verified details below instead.
+
+## What makes it usable, not just a demo
+
+- **Real dates.** Every request has a calendar date, so a time is blocked for that day only.
+- **Clinic alerts.** Set `RESEND_API_KEY` and `ALERT_EMAIL_TO` to email the clinic about each request.
+- **Reception dashboard.** Requests waiting for a reply, today's schedule, and WhatsApp messages written and ready to send.
+- **Honest status.** The dashboard says so when bookings are not saved permanently or alerts are off.
+
+## The All Smiles preset — verified, nothing invented
 
 The defaults are the **verified facts about All Smiles Dentistry**
 (checked 5 Dec 2026 on Google Maps and on the clinic's own website
@@ -39,7 +52,7 @@ callback requests and the office calls back. This app fills that gap
 honestly: a patient picks a service + a **preferred** time, and the
 result is a **booking request** ("Request received — the clinic will
 call you to confirm your time"), never a confirmed appointment. Each
-request has a reference ID (e.g. `ASM-K7Q2X9`); the patient finds it
+request has a reference ID (e.g. `BK-K7Q2X9`); the patient finds it
 again with "Find my booking" — the lookup shows service, slot and
 status only, never a name or phone. The owner confirms / declines /
 suggests another time in the dashboard after calling the patient.

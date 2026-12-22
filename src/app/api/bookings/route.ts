@@ -3,15 +3,15 @@ import { randomUUID } from "crypto";
 import { displayName, readSettings } from "@/lib/settings";
 import { isOwnerRequest, ownerAuthConfigured } from "@/lib/auth";
 import { clientIp, rateLimited } from "@/lib/rateLimit";
-import { DAY_NAMES, isDayOpen, parseHours } from "@/lib/hours";
-import { notifyN8n, readBookings, sendSms, writeBookings, Booking } from "@/lib/store";
+import { DAY_NAMES, formatDay, isDayOpen, nextSlotDate, parseHours } from "@/lib/hours";
+import { notifyN8n, readBookings, sendAlertEmail, sendSms, takenSlots, writeBookings, Booking } from "@/lib/store";
 
-// Public booking reference: "ASM-" + 6 unambiguous characters (no 0/O/1/I).
+// Public booking reference: "BK-" + 6 unambiguous characters (no 0/O/1/I).
 function makeReference(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   let out = "";
   for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return `ASM-${out}`;
+  return `BK-${out}`;
 }
 
 function requireOwner(req: NextRequest): NextResponse | null {
@@ -63,10 +63,11 @@ export async function POST(req: NextRequest) {
   // Slots are PREFERRED times, not guaranteed appointments — but a time
   // already requested is not offered again, so the office is not flooded
   // with duplicate requests for one slot.
-  if (bookings.some(b => b.slot === slot))
+  if (takenSlots(bookings, [slot]).length)
     return NextResponse.json({ error: `Sorry, ${slot} has already been requested. Please choose another preferred time.` }, { status: 409 });
 
   const at = new Date().toISOString();
+  const date = nextSlotDate(slot);
   const clinicName = displayName(settings);
   // No text is promised to the patient: this is a REQUEST, and the clinic
   // calls back to confirm. SMS is only really sent when Twilio is set up.
@@ -91,12 +92,16 @@ export async function POST(req: NextRequest) {
     reference: makeReference(),
     cancelToken: randomUUID(),
     status: "pending", // a request, NOT a confirmed appointment — the office calls back to confirm
-    service, slot, name, phone, createdAt: at,
+    service, slot, date, name, phone, createdAt: at,
     smsLogs,
   };
   bookings.push(booking);
   await writeBookings(bookings);
   notifyN8n("booking.created", booking);
+  await sendAlertEmail(
+    `New request: ${service}, ${formatDay(date)}`,
+    `${name} asked for ${service} on ${formatDay(date)} (${slot}).\nPhone: ${phone}\nReference: ${booking.reference}\n\nOpen your dashboard to confirm or suggest another time.`,
+  );
   return NextResponse.json({ booking }, { status: 201 });
 }
 

@@ -151,3 +151,35 @@ export function dayOpenAnswer(hoursText: string, weekday: number): string | null
 }
 
 export { DAY_NAMES, DAY_SHORT };
+
+// "Monday 9:00 AM" -> minutes since midnight and weekday, or null.
+export function parseSlot(slot: string): { weekday: number; minutes: number } | null {
+  const i = slot.indexOf(" ");
+  const weekday = DAY_INDEX[slot.slice(0, i).toLowerCase()];
+  const minutes = parseTime(slot.slice(i + 1));
+  return weekday === undefined || minutes === null ? null : { weekday, minutes };
+}
+
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export const clinicToday = (): string => isoDay(clinicNow());
+
+// The next real calendar date (YYYY-MM-DD, clinic time) for a weekly slot. A time that has
+// already passed today moves to next week.
+export function nextSlotDate(slot: string, now: Date = clinicNow()): string {
+  const p = parseSlot(slot);
+  if (!p) return "";
+  let days = (p.weekday - now.getDay() + 7) % 7;
+  if (days === 0 && p.minutes <= now.getHours() * 60 + now.getMinutes()) days = 7;
+  return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
+// "2026-12-23" -> "Wed 23 Dec"
+export function formatDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const date = new Date(y, m - 1, d);
+  return `${DAY_SHORT[date.getDay()]} ${d} ${date.toLocaleDateString("en-US", { month: "short" })}`;
+}

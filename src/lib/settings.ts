@@ -1,6 +1,7 @@
 // Clinic settings — the ONLY source of clinic facts in the app.
 //
-// Defaults are the VERIFIED facts about All Smiles Dentistry (checked
+// The public demo starts with an invented clinic. Setting CLINIC_PRESET=all-smiles (a private
+// pitch deployment only) starts with the VERIFIED facts about All Smiles Dentistry (checked
 // 5 Dec 2026, phone re-checked 22 Dec 2026, on Google Maps and on the clinic's own website
 // dentistrylakestevens.com):
 //   - Address: 9623 32nd St SE Ste B105, Lake Stevens, WA 98258, USA
@@ -44,7 +45,7 @@ export type ClinicSettings = {
   availableSlots: string[]; // e.g. "Monday 9:00 AM"
 };
 
-export const DEFAULT_SETTINGS: ClinicSettings = {
+const ALL_SMILES: ClinicSettings = {
   businessName: "All Smiles Dentistry",
   tagline: "",
   ownerName: "",
@@ -68,6 +69,21 @@ export const DEFAULT_SETTINGS: ClinicSettings = {
     "Thursday 9:00 AM", "Thursday 10:00 AM", "Thursday 11:00 AM", "Thursday 1:00 PM", "Thursday 2:00 PM", "Thursday 3:00 PM", "Thursday 4:00 PM",
   ],
 };
+
+const SAMPLE_CLINIC: ClinicSettings = {
+  ...ALL_SMILES,
+  businessName: "Sample Dental Clinic",
+  tagline: "Demo with invented details",
+  phone: "", email: "", address: "", rating: "", reviewCount: "", ratingSource: "",
+  services: [
+    { id: "svc_checkup", name: "Check-up and cleaning", category: "Routine", duration: "45 mins", price: "", blurb: "Exam, clean and polish" },
+    { id: "svc_emergency", name: "Emergency visit", category: "Urgent", duration: "30 mins", price: "", blurb: "Pain, swelling or a broken tooth" },
+    { id: "svc_whitening", name: "Teeth whitening", category: "Cosmetic", duration: "60 mins", price: "", blurb: "In-clinic whitening" },
+    { id: "svc_implant", name: "Implant consultation", category: "Consultation", duration: "30 mins", price: "", blurb: "Talk through your options" },
+  ],
+};
+
+export const DEFAULT_SETTINGS: ClinicSettings = process.env.CLINIC_PRESET === "all-smiles" ? ALL_SMILES : SAMPLE_CLINIC;
 
 const KEY = "settings";
 

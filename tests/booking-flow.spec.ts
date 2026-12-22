@@ -1,4 +1,4 @@
-import { clinicNow } from "../src/lib/hours";
+import { clinicNow, nextSlotDate } from "../src/lib/hours";
 import { test, expect, request as pwRequest } from "@playwright/test";
 
 // Owner login for the dashboard. The dev server runs with test-only owner
@@ -121,7 +121,7 @@ test("3. Full booking-request flow: reference ID, pending status, owner can conf
   await expect(page.getByTestId("confirmation-card")).toContainText("will call you to confirm");
   await expect(page.getByTestId("confirmation-card")).not.toContainText("You're booked");
   const ref = await page.getByTestId("booking-reference").textContent();
-  expect(ref).toMatch(/^ASM-[A-Z0-9]{6}$/);
+  expect(ref).toMatch(/^BK-[A-Z0-9]{6}$/);
   // Owner dashboard is its own route (/owner) behind sign-in.
   await page.goto("/owner");
   await page.getByTestId("owner-email").fill("owner@allsmiles.test");
@@ -167,6 +167,7 @@ test("5. Clicking 'Clear all bookings' clears test requests cleanly", async ({ p
   await page.getByTestId("owner-password").fill("owner-test-pass");
   await page.getByTestId("owner-login").click();
   await expect(page.getByTestId("owner-dashboard")).toContainText("Reset Tester");
+  page.once("dialog", d => d.accept());
   await page.getByTestId("reset-demo").click();
   await expect(page.getByTestId("no-bookings")).toBeVisible();
   await expect(page.getByTestId("owner-dashboard")).not.toContainText("Reset Tester");
@@ -190,7 +191,7 @@ test("6. Bookings list and reset reject unauthenticated requests", async ({ requ
   expect(put.status()).toBe(401);
   const addSvc = await fresh.post("/api/settings/services", { data: { name: "Fake Service" } });
   expect(addSvc.status()).toBe(401);
-  const status = await fresh.post("/api/bookings/status", { data: { reference: "ASM-AAAAAA", status: "confirmed" } });
+  const status = await fresh.post("/api/bookings/status", { data: { reference: "BK-AAAAAA", status: "confirmed" } });
   expect(status.status()).toBe(401);
   await fresh.dispose();
 });
@@ -200,6 +201,7 @@ test("7. Owner can add a service from the dashboard and it appears publicly", as
   await page.getByTestId("owner-email").fill("owner@allsmiles.test");
   await page.getByTestId("owner-password").fill("owner-test-pass");
   await page.getByTestId("owner-login").click();
+  await page.getByTestId("settings-toggle").click();
   await page.getByTestId("svc-name").fill("Teeth Whitening");
   await page.getByTestId("svc-duration").fill("60 mins");
   await page.getByTestId("svc-price").fill("$150");
@@ -241,7 +243,7 @@ test("10. A booking is private: homepage never shows the patient's name/phone, l
   });
   expect(created.status()).toBe(201);
   const booking = (await created.json()).booking;
-  expect(booking.reference).toMatch(/^ASM-[A-Z0-9]{6}$/);
+  expect(booking.reference).toMatch(/^BK-[A-Z0-9]{6}$/);
   // The public homepage must not contain the patient's name or phone.
   const html = await (await request.get("/")).text();
   expect(html).not.toContain("Private Patient");
@@ -270,7 +272,7 @@ test("11. A booking request survives a reload — 'My booking' shows by referenc
     phone: "4255550777",
   });
   const ref = await page.getByTestId("booking-reference").textContent();
-  expect(ref).toMatch(/^ASM-[A-Z0-9]{6}$/);
+  expect(ref).toMatch(/^BK-[A-Z0-9]{6}$/);
   await page.reload();
   await expect(page.getByTestId("my-booking-card")).toBeVisible();
   await expect(page.getByTestId("my-booking-card")).toContainText("Routine Exam & Cleaning");
@@ -383,7 +385,7 @@ test("18. Booking flow completes to a request with a reference ID from the chat"
   await expect(page.getByTestId("confirmation-card")).toBeVisible();
   await expect(page.getByTestId("confirmation-card")).toContainText("Request received");
   const ref = await page.getByTestId("booking-reference").textContent();
-  expect(ref).toMatch(/^ASM-[A-Z0-9]{6}$/);
+  expect(ref).toMatch(/^BK-[A-Z0-9]{6}$/);
   // After finishing, the stepper shows Step 4 of 4 · Done.
   await expect(page.getByTestId("chat-widget").getByText("Step 4 of 4 · Done")).toBeVisible();
 });
@@ -499,6 +501,8 @@ test("23. All time slots for the selected day are fully visible when the slot st
     await page.goto("/");
     await page.getByTestId("chat-widget").getByRole("button", { name: "Book an appointment", exact: true }).click();
     await page.getByTestId("service-Routine Exam & Cleaning").click();
+    // The soonest day opens first, so pick Monday (the day with the most times).
+    await page.getByRole("button", { name: /^Monday,/ }).click();
     const log = await logBox(page);
     const slots = page.locator('[data-testid^="slot-Monday"]');
     expect(await slots.count()).toBeGreaterThan(0);
@@ -572,4 +576,33 @@ test("24. Page layout: booking widget leads on the left, no horizontal overflow 
   const darkOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(darkOverflow).toBe(0);
   await expect(page.getByTestId("chat-widget")).toBeVisible();
+});
+
+test("27. A booking has a real date, blocks only that date, and a declined one frees the time", async ({ request }) => {
+  const make = () => request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Wednesday 10:00 AM", name: "Date Tester", phone: "4255550123" } });
+  const { booking } = await (await make()).json();
+  expect(booking.date).toBe(nextSlotDate("Wednesday 10:00 AM"));
+  expect((await make()).status()).toBe(409);
+  const taken = async () => (await (await request.get("/api/bookings/slots")).json()).taken;
+  expect(await taken()).toContain("Wednesday 10:00 AM");
+  await request.post("/api/bookings/status", { data: { reference: booking.reference, status: "declined" } });
+  expect(await taken()).not.toContain("Wednesday 10:00 AM");
+  expect((await make()).status()).toBe(201);
+});
+
+test("28. Weekly slots roll to the next real date once their time has passed", () => {
+  const tuesdayNoon = new Date(2026, 11, 22, 12, 0);
+  expect(nextSlotDate("Tuesday 2:00 PM", tuesdayNoon)).toBe("2026-12-22");
+  expect(nextSlotDate("Tuesday 9:00 AM", tuesdayNoon)).toBe("2026-12-29");
+  expect(nextSlotDate("Monday 9:00 AM", new Date(2026, 11, 31, 12, 0))).toBe("2027-01-04");
+});
+
+test("29. Suggesting another time never marks the booking as confirmed", async ({ request }) => {
+  const { booking } = await (await request.post("/api/bookings", { data: { service: "Routine Exam & Cleaning", slot: "Monday 9:00 AM", name: "Suggest Tester", phone: "4255550124" } })).json();
+  const res = await (await request.post("/api/bookings/status", { data: { reference: booking.reference, status: "confirmed", proposedSlot: "Tuesday 2:00 PM" } })).json();
+  expect(res.booking.status).toBe("pending");
+  expect(res.booking.proposedSlot).toBe("Tuesday 2:00 PM");
+  // Once the patient agrees, confirming moves the booking to the suggested time.
+  const done = await (await request.post("/api/bookings/status", { data: { reference: booking.reference, status: "confirmed" } })).json();
+  expect(done.booking).toMatchObject({ status: "confirmed", slot: "Tuesday 2:00 PM", date: nextSlotDate("Tuesday 2:00 PM") });
 });
