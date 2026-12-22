@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Header from "@/components/Header";
 import OwnerBoard, { type SystemStatus } from "@/components/OwnerBoard";
 import type { ClinicSettings } from "@/lib/settings";
+import { useLive } from "@/lib/useLive";
 
 type Bookings = React.ComponentProps<typeof OwnerBoard>["bookings"];
 const send = (url: string, method: string, body?: object) => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
@@ -38,6 +39,8 @@ export default function Reception({ initial }: { initial: ClinicSettings }) {
   useEffect(() => {
     fetch("/api/auth/session").then((r) => r.json()).then((d) => { if (d.authenticated) void load(); else setState(d.configured === false ? "off" : "out"); }).catch(() => setState("out"));
   }, [load]);
+
+  useLive(load, state === "in");
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault(); setLoginError("");

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "@/components/Header";
 import type { ClinicSettings } from "@/lib/settings";
+import { useLive } from "@/lib/useLive";
 import { formatDay, isDayOpen, nextSlotDate, openStatus, parseHours, parseSlot } from "@/lib/hours";
 
 type Mine = { reference: string; service: string; slot: string; date?: string; status: "pending" | "confirmed" | "declined"; proposedSlot?: string | null };
@@ -34,7 +35,7 @@ export default function SmileBooking({ settings: s }: { settings: ClinicSettings
   useEffect(() => { void loadTaken(); setOpen(openStatus(s.hours)?.label ?? null); }, [loadTaken, s.hours]);
 
   // The patient's own request, remembered on this device only.
-  useEffect(() => {
+  const loadMine = useCallback(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("myBooking") || "null") as { reference: string; token: string } | null;
       if (!saved?.reference) return;
@@ -44,6 +45,9 @@ export default function SmileBooking({ settings: s }: { settings: ClinicSettings
       }).catch(() => {});
     } catch { /* storage unavailable */ }
   }, []);
+  useEffect(loadMine, [loadMine]);
+  // The clinic's answer, and times other people take, appear without a reload.
+  useLive(useCallback(() => { void loadTaken(); loadMine(); }, [loadTaken, loadMine]), true);
 
   // Real dates depend on the current time, so they are worked out in the browser only.
   const days = useMemo(() => {

@@ -20,6 +20,8 @@ asked not to enter real details.
   and a declined request opens it again.
 - **Questions** about hours and services are answered from the clinic's own settings.
   Gemini or OpenAI can be connected, and both are told not to invent facts.
+- **Both sides stay current.** New requests appear at reception and the answer appears for the
+  patient, with no reload.
 - **Private by default.** The public page never shows a patient's name or phone number.
 
 ## Run it
@@ -27,7 +29,7 @@ asked not to enter real details.
 ```bash
 npm install
 npm run dev
-npm run test:e2e      # 21 browser tests, on port 3000
+npm run test:e2e      # 22 browser tests, on port 3000
 ```
 
 Copy `.env.example` to `.env.local` for reception sign-in. Create the password hash with
